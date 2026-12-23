@@ -1,0 +1,33 @@
+package com.harshvani.expensetracker.sms
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Telephony
+import com.harshvani.expensetracker.ExpenseApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/** Runs for every incoming message, even when the app isn't open. */
+class SmsReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        // A long message arrives in several parts.
+        val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent).orEmpty().filterNotNull()
+        val sender = parts.firstOrNull()?.displayOriginatingAddress ?: return
+        val body = parts.joinToString("") { it.displayMessageBody.orEmpty() }
+        val sms = PaymentSms.from(sender, body, System.currentTimeMillis()) ?: return
+
+        val repository = (context.applicationContext as ExpenseApp).repository
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                repository.onSmsReceived(sms)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

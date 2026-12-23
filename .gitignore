@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+.idea/
+.tools/
+build/
+local.properties
+
+# Signing key. Back these up: updates must be signed with the same key.
+keystore.properties
+*.keystore
