@@ -11,12 +11,14 @@ It understands messages from Indian banks, in rupees, and runs on Android 8 or l
 
 ## Install
 
+Download `expense-tracker.apk` from the [latest release](https://github.com/harshvani01/expense-tracker/releases/latest). To update later, install the newer APK over the old one. Your expenses are kept.
+
 Phones are careful with apps that want SMS access and don't come from the Play Store. Installing over USB runs into the fewest blocks.
 
 **Over USB**
 
 1. On the phone, open Settings > About phone and tap Build number seven times. Then turn on USB debugging under Developer options.
-2. Connect the phone to a computer that has [adb](https://developer.android.com/tools/releases/platform-tools) and run `adb install app-release.apk`.
+2. Connect the phone to a computer that has [adb](https://developer.android.com/tools/releases/platform-tools) and run `adb install expense-tracker.apk`.
 
 **From a file**
 
@@ -36,7 +38,9 @@ Open the app and tap **Allow SMS access**. If Android refuses, the app shows the
 
 ## Build
 
-You need JDK 17 or later and the Android SDK.
+GitHub builds the APK on every push to `main` and publishes it as a release. This needs two repository secrets: `KEYSTORE_BASE64`, the signing key file encoded as base64, and `KEYSTORE_PROPERTIES`, the contents of `keystore.properties`.
+
+To build it yourself, you need JDK 17 or later and the Android SDK.
 
 ```
 gradlew testDebugUnitTest

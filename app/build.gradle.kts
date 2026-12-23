@@ -11,6 +11,9 @@ val keystore = Properties().apply {
     if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
 }
 
+// Set by GitHub Actions. It goes up with every build, which Android requires of updates.
+val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").map(String::toInt).getOrElse(0)
+
 android {
     namespace = "com.harshvani.expensetracker"
     compileSdk {
@@ -23,8 +26,8 @@ android {
         // Stay on 36. For apps that target 37, Android 17 hides every SMS that looks like it
         // contains an OTP for three hours, and that can catch bank alerts too.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 1 + buildNumber
+        versionName = "1.0.$buildNumber"
     }
 
     signingConfigs {
