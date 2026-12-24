@@ -1,5 +1,6 @@
 package com.harshvani.expensetracker.ui
 
+import android.app.Activity
 import android.text.format.DateFormat
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,8 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -47,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +68,7 @@ import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
 import com.harshvani.expensetracker.sms.SmsAccess
 import com.harshvani.expensetracker.sms.hasServiceSmsPermission
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.util.Date
@@ -156,6 +164,7 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
                     IconButton({ filter = null; viewModel.changeMonth(1) }, enabled = state.month < YearMonth.now()) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
                     }
+                    ThemeMenu(activity)
                 },
             )
         },
@@ -181,6 +190,38 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
                 },
                 empty = { EmptyMonth(state, viewModel.messagesScanned) },
             )
+        }
+    }
+}
+
+@Composable
+private fun ThemeMenu(activity: Activity) {
+    var open by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<ThemeChoice?>(null) }
+
+    // Changing the theme can restart the activity. If the menu is still closing at that moment, older
+    // Android versions leave its invisible window on top, so wait until the app has the focus back.
+    val window = LocalWindowInfo.current
+    LaunchedEffect(chosen) {
+        val choice = chosen ?: return@LaunchedEffect
+        snapshotFlow { window.isWindowFocused }.first { it }
+        choice.applyTo(activity)
+    }
+
+    Box {
+        IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, "Theme") }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            val current = ThemeChoice.current(activity)
+            ThemeChoice.entries.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice.label) },
+                    onClick = {
+                        open = false
+                        chosen = choice
+                    },
+                    trailingIcon = { if (choice == current) Icon(Icons.Filled.Check, "Selected") },
+                )
+            }
         }
     }
 }
