@@ -2,14 +2,14 @@
 
 An Android app that finds your payments in bank SMS and in notifications, saves each one as an expense on your phone, and sorts it into a category such as Food, Entertainment or Misc.
 
-- It reads your bank's SMS, the notifications of payment and bank apps, and bank emails that Gmail shows as notifications. Turn SMS or notifications on or off in the ⋮ menu.
+- It reads your bank's SMS, the notifications of payment and bank apps, and bank emails that Gmail shows as notifications. Turn SMS or notifications on or off in the settings.
 - A payment that is reported more than once, for example by SMS and by Google Pay, is added once.
 - Payments are added as they happen, even if the app is closed. Turning on SMS also adds older payments from your inbox.
 - You can add other expenses by hand, such as things you paid for in cash. The app suggests a category from what you type.
 - If a category is wrong, tap the expense and change it. The app can remember your choice for that shop.
 - Credit card bills and investments are listed under Transfers but not counted as spending, because the purchases on the card are already there.
 - Cash withdrawals count as spending. If you also add what you bought with the cash, delete the withdrawal so it isn't counted twice.
-- The app follows your phone's light or dark mode. To always use one of them, choose it in the ⋮ menu.
+- The app follows your phone's light or dark mode. To always use one of them, choose it in the settings.
 - Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages and notifications can't leave it.
 
 It understands Indian banks and payment apps, in rupees, and runs on Android 8 or later. To put it on your phone, skip to [Install](#install).
@@ -46,9 +46,9 @@ Add an expense by hand, or delete a withdrawal you don't want counted.
 
 **Looking around**
 
-Tap a category to see only its payments, go back to earlier months, turn SMS or notifications on or off, or switch to the dark theme.
+Tap a category to see only its payments. Tap the month to jump to another month or year. The gear opens the settings, where you turn SMS or notifications on or off and choose the theme.
 
-![Steps 17 to 20: only Food payments, the previous month, the menu with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/5-browse.png)
+![Steps 17 to 20: only Food payments, choosing a month, the settings page with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/5-browse.png)
 
 ## Install
 

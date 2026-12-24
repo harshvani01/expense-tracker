@@ -60,11 +60,13 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     var messagesScanned by mutableStateOf<Int?>(null)
         private set
 
-    /** Number of expenses the last scan added, until the user has been told. */
+    /** Number of expenses that scans have added since the user was last told. */
     var justAdded by mutableIntStateOf(0)
 
-    fun changeMonth(by: Long) {
-        month.value = month.value.plusMonths(by)
+    fun changeMonth(by: Long) = showMonth(month.value.plusMonths(by))
+
+    fun showMonth(chosen: YearMonth) {
+        month.value = minOf(chosen, YearMonth.now())
     }
 
     fun addMissedPayments() {
@@ -73,7 +75,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val scan = withContext(Dispatchers.IO) { scanInbox(getApplication()) }
-                justAdded = repository.addMissedFrom(scan.payments)
+                justAdded += repository.addMissedFrom(scan.payments)
                 messagesScanned = scan.messageCount
             } finally {
                 isScanning = false

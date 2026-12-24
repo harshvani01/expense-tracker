@@ -13,6 +13,7 @@ private val INDIA = Locale.forLanguageTag("en-IN")
 private val WITH_PAISE = NumberFormat.getCurrencyInstance(INDIA)
 private val WHOLE_RUPEES = NumberFormat.getCurrencyInstance(INDIA).apply { maximumFractionDigits = 0 }
 private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy")
+private val MONTH_WITHOUT_YEAR = DateTimeFormatter.ofPattern("MMM")
 private val DAY = DateTimeFormatter.ofPattern("EEE, d MMM")
 private val DAY_IN_OTHER_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val AMOUNT = Regex("""\d{1,9}(\.\d{0,2})?""")
@@ -28,6 +29,8 @@ fun parseRupees(text: String): Long? =
         ?.takeIf { it > 0 }
 
 fun YearMonth.label(): String = format(MONTH)
+
+fun YearMonth.shortLabel(): String = format(MONTH_WITHOUT_YEAR)
 
 fun LocalDate.label(today: LocalDate = LocalDate.now()): String = when (this) {
     today -> "Today"

@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,14 +17,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.harshvani.expensetracker.Access
 import com.harshvani.expensetracker.openAppInfo
+import com.harshvani.expensetracker.payments.Source
 import com.harshvani.expensetracker.sms.openServiceSmsPermission
 
-/**
- * Explains why SMS access is missing and what will fix it. The steps differ depending on who said no.
- * Has a "Not now" button if [onSkip] is given.
- */
+/** Explains why access is missing and what will fix it. Has a "Not now" button if [onSkip] is given. */
 @Composable
-fun SmsAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier = Modifier, onSkip: (() -> Unit)? = null) {
+fun AccessCard(source: SourceState, modifier: Modifier = Modifier, onSkip: (() -> Unit)? = null) {
+    Card(modifier.fillMaxWidth()) {
+        val padding = Modifier.padding(16.dp)
+        when (source.source) {
+            Source.SMS -> SmsAccessPrompt(source.access, source.request, padding, onSkip)
+            Source.NOTIFICATIONS -> NotificationAccessPrompt(source.access, source.request, padding, onSkip)
+        }
+    }
+}
+
+/** The steps differ depending on who said no. */
+@Composable
+private fun SmsAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier, onSkip: (() -> Unit)?) {
     val context = LocalContext.current
     when (access) {
         Access.GRANTED -> Unit
@@ -70,9 +82,9 @@ fun SmsAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier = 
     }
 }
 
-/** The same for notification access. Android has a settings page for it instead of a dialog. */
+/** Android has a settings page for this instead of a dialog. */
 @Composable
-fun NotificationAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier = Modifier, onSkip: (() -> Unit)? = null) {
+private fun NotificationAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier, onSkip: (() -> Unit)?) {
     val context = LocalContext.current
     when (access) {
         Access.GRANTED -> Unit

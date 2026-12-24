@@ -21,7 +21,7 @@ enum class ThemeChoice(val label: String) {
     LIGHT("Light"),
     DARK("Dark");
 
-    /** The setting that makes an activity use this theme, or null to leave it to the phone. */
+    /** The setting that makes an activity use this theme before Android 12, or null to leave it to the phone. */
     fun configuration(): Configuration? = when (this) {
         PHONE -> null
         LIGHT -> Configuration().apply { uiMode = Configuration.UI_MODE_NIGHT_NO }
@@ -31,7 +31,7 @@ enum class ThemeChoice(val label: String) {
     fun applyTo(activity: Activity) {
         activity.settings.edit { putString(KEY, name) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Restarts the activity if needed, and gives Android's launch screen the same theme.
+            // Also gives Android's launch screen the same theme.
             activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
                 when (this) {
                     PHONE -> UiModeManager.MODE_NIGHT_AUTO

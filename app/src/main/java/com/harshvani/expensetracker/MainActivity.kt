@@ -2,33 +2,41 @@ package com.harshvani.expensetracker
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.harshvani.expensetracker.ui.App
 import com.harshvani.expensetracker.ui.ExpenseTrackerTheme
-import com.harshvani.expensetracker.ui.ExpensesScreen
 import com.harshvani.expensetracker.ui.ThemeChoice
 
 class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
-        ThemeChoice.current(newBase).configuration()?.let(::applyOverrideConfiguration)
+        // Android 12 and later remember the theme of each app themselves.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            ThemeChoice.current(newBase).configuration()?.let(::applyOverrideConfiguration)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // By default this asks the window, which on Android 8 still reports the old theme right after a change.
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        // Asked again whenever the theme changes. By default this asks the window, which on Android 8 still
+        // reports the old theme at that moment.
+        val isDark = { _: Resources ->
+            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-            navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT, isDark),
+            navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM, isDark),
         )
         setContent {
-            ExpenseTrackerTheme { ExpensesScreen() }
+            ExpenseTrackerTheme { App() }
         }
     }
 
