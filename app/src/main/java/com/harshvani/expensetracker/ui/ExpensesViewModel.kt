@@ -85,11 +85,17 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setCategory(expense, category, forWholeMerchant) }
     }
 
+    /** Saves an expense and shows the month it belongs to. */
+    fun save(expense: Expense) {
+        viewModelScope.launch {
+            repository.save(expense)
+            month.value = YearMonth.from(expense.time.toLocalDate())
+        }
+    }
+
     fun delete(expense: Expense) {
         viewModelScope.launch { repository.delete(expense) }
     }
 
-    fun restore(expense: Expense) {
-        viewModelScope.launch { repository.restore(expense) }
-    }
+    suspend fun suggestCategory(name: String): Category = repository.suggestCategory(name)
 }

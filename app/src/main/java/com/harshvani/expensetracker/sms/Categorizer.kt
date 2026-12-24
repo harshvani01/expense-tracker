@@ -10,12 +10,12 @@ object Categorizer {
             swiggy, zomato, eatclub, eatsure, faasos, bundl tech, domino, pizza, burger, mcdonald, kfc, subway, starbucks,
             chaayos, chai, tea, cafe, cafeteria, coffee, restaurant, restro, hospitality, kitchen, biryani, bakery, bakers,
             sweets, dhaba, food, foods, tiffin, canteen, eatery, haldiram, barbeque, ice cream, icecream, juice, dosa, momo,
-            momos, caterers, darshini, udupi
+            momos, caterers, darshini, udupi, breakfast, lunch, dinner, snack
         """,
         Category.GROCERIES to """
             instamart, blinkit, grofers, zepto, bigbasket, innovative retail, jiomart, dmart, avenue supermart, amazon fresh,
             reliance fresh, reliance smart, smart bazaar, big bazaar, star bazaar, more retail, spencer, natures basket,
-            supermarket, super market, hypermarket, kirana, grocery, groceries, provision, general store, vegetable, fruits,
+            supermarket, super market, hypermarket, kirana, grocery, groceries, provision, general store, vegetable, fruit, sabzi,
             dairy, milk, milkbasket, country delight, licious, freshtohome, metro cash, ratnadeep
         """,
         Category.SHOPPING to """
@@ -27,22 +27,22 @@ object Categorizer {
         Category.ENTERTAINMENT to """
             netflix, hotstar, jiocinema, prime video, primevideo, spotify, youtube, bookmyshow, bigtree, pvr, inox, cinepolis,
             cinema, sonyliv, zee5, gaana, audible, steamgames, playstation, xbox, nintendo, dream11, gaming, game, concert,
-            theatre, multiplex, google play, apple services, apple media, itunes, entertainment
+            theatre, multiplex, movie, google play, apple services, apple media, itunes, entertainment
         """,
         Category.TRANSPORT to """
             uber, uberindia, uberrides, ola, olacabs, ani technologies, rapido, roppen, namma yatri, nammayatri, blusmart,
             metro, dmrc, bmrcl, bmtc, fastag, toll, parking, petrol, petroleum, fuel, fuels, filling station, service station,
-            indian oil, indianoil, iocl, bpcl, hpcl, shell, nayara, taxi, cabs
+            indian oil, indianoil, iocl, bpcl, hpcl, shell, nayara, taxi, cab, cabs, auto, rickshaw, bus
         """,
         Category.TRAVEL to """
             irctc, makemytrip, goibibo, cleartrip, ixigo, easemytrip, yatra, redbus, abhibus, indigo, interglobe, air india,
             airindia, akasa, spicejet, airline, airways, airport, oyo, oyorooms, airbnb, booking.com, agoda, hotel, resort,
-            railway, travels, zoomcar, ksrtc, msrtc, tsrtc, apsrtc, gsrtc
+            railway, train ticket, flight, travels, zoomcar, ksrtc, msrtc, tsrtc, apsrtc, gsrtc
         """,
         Category.BILLS to """
             airtel, jio, jio prepaid, jio postpaid, reliance jio, vodafone, vi prepaid, vi postpaid, bsnl, act fibernet, actcorp,
             atria convergence, hathway, tata play, tataplay, tata sky, dish tv, dishtv, electric, bescom, msedcl, mahavitaran,
-            tneb, tangedco, bses, tata power, adani, torrent power, uppcl, bwssb, water board, gas, indane, igl, mgl, broadband,
+            tneb, tangedco, bses, tata power, adani, torrent power, uppcl, bwssb, water board, gas, indane, igl, mgl, broadband, wifi,
             recharge, postpaid, prepaid, billdesk, bbps, insurance, lic, policybazaar, hdfc life, hdfclife, sbi life, sbilife,
             icici pru, star health, emi, loan, bajaj fin, bajajfin, rent, nobroker, society, maintenance, mygate, municipal,
             school, college, university, tuition, fees
@@ -61,10 +61,15 @@ object Categorizer {
 
     fun categorize(payment: Payment, message: String): Category {
         if (payment.isCashWithdrawal) return Category.CASH
-        // The part after "@" in a UPI ID names a payment app, not the shop.
-        val name = payment.merchant?.substringBefore('@')?.lowercase()
-        return KEYWORDS.firstOrNull { (keyword, _) -> name != null && name.mentions(keyword) }?.second
+        return payment.merchant?.let(::fromName)
             ?: if (message.contains("fastag", ignoreCase = true)) Category.TRANSPORT else Category.MISC
+    }
+
+    /** Returns null if the name contains no known keyword. */
+    fun fromName(name: String): Category? {
+        // The part after "@" in a UPI ID names a payment app, not the shop.
+        val shop = name.substringBefore('@').lowercase()
+        return KEYWORDS.firstOrNull { (keyword, _) -> shop.mentions(keyword) }?.second
     }
 
     /** Short words must stand alone, otherwise "ola" would match "chocolate". */

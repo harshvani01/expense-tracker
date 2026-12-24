@@ -14,16 +14,25 @@ private val WITH_PAISE = NumberFormat.getCurrencyInstance(INDIA)
 private val WHOLE_RUPEES = NumberFormat.getCurrencyInstance(INDIA).apply { maximumFractionDigits = 0 }
 private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy")
 private val DAY = DateTimeFormatter.ofPattern("EEE, d MMM")
+private val DAY_IN_OTHER_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val AMOUNT = Regex("""\d{1,9}(\.\d{0,2})?""")
 
 fun formatRupees(paise: Long): String =
     (if (paise % 100 == 0L) WHOLE_RUPEES else WITH_PAISE).format(BigDecimal.valueOf(paise, 2))
+
+/** Reads a typed amount. Returns null unless it is above zero, with at most two decimals. */
+fun parseRupees(text: String): Long? =
+    text.replace(",", "").trim()
+        .takeIf(AMOUNT::matches)
+        ?.toBigDecimal()?.movePointRight(2)?.toLong()
+        ?.takeIf { it > 0 }
 
 fun YearMonth.label(): String = format(MONTH)
 
 fun LocalDate.label(today: LocalDate = LocalDate.now()): String = when (this) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"
-    else -> format(DAY)
+    else -> format(if (year == today.year) DAY else DAY_IN_OTHER_YEAR)
 }
 
 fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()

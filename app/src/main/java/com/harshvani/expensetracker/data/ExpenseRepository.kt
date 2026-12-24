@@ -50,9 +50,15 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         }
     }
 
+    suspend fun save(expense: Expense) = dao.save(expense)
+
     suspend fun delete(expense: Expense) = dao.delete(expense)
 
-    suspend fun restore(expense: Expense) = dao.insert(expense)
+    /** Suggests a category for an expense that is being added by hand. */
+    suspend fun suggestCategory(name: String): Category =
+        (dao.categoryFor(name) ?: dao.lastCategoryFor(name) ?: Categorizer.fromName(name))
+            ?.takeIf { it.isSpending }
+            ?: Category.MISC
 
     private suspend fun add(sms: PaymentSms): Boolean {
         val payment = sms.payment
@@ -67,10 +73,10 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
             message = sms.body,
         )
         val existing = findSamePayment(expense) ?: run {
-            dao.insert(expense)
+            dao.save(expense)
             return true
         }
-        if (existing.isBare && !expense.isBare) dao.update(expense.copy(id = existing.id))
+        if (existing.isBare && !expense.isBare) dao.save(expense.copy(id = existing.id))
         return false
     }
 

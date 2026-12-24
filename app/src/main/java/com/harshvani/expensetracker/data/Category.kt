@@ -3,7 +3,10 @@ package com.harshvani.expensetracker.data
 enum class Category(
     val label: String,
     val emoji: String,
-    /** False for money that only moves around, such as paying a card bill whose purchases are already listed. */
+    /**
+     * False for money that only moves around: card bills, whose purchases are already listed, and
+     * cash withdrawals, whose purchases are added by hand.
+     */
     val isSpending: Boolean = true,
 ) {
     FOOD("Food", "🍔"),
@@ -14,7 +17,7 @@ enum class Category(
     TRAVEL("Travel", "✈️"),
     BILLS("Bills", "🧾"),
     HEALTH("Health", "💊"),
-    CASH("Cash", "🏧"),
+    CASH("Cash withdrawn", "🏧", isSpending = false),
     TRANSFERS("Transfers", "🔁", isSpending = false),
     MISC("Misc", "📦"),
 }

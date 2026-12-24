@@ -23,9 +23,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -98,10 +100,46 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
 
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     var filter by rememberSaveable { mutableStateOf<Category?>(null) }
-    var openExpense by remember { mutableStateOf<Expense?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    fun save(expense: Expense) {
+        filter = null
+        viewModel.save(expense)
+    }
+
+    fun delete(expense: Expense) {
+        viewModel.delete(expense)
+        scope.launch {
+            val result = snackbar.showSnackbar("Expense deleted", "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed) viewModel.save(expense)
+        }
+    }
+
+    if (adding) {
+        ManualExpenseSheet(null, viewModel::suggestCategory, onDismiss = { adding = false }, onSave = ::save)
+    }
+    state.expenses.find { it.id == openId }?.let { expense ->
+        if (expense.isManual) {
+            ManualExpenseSheet(
+                expense = expense,
+                suggestCategory = viewModel::suggestCategory,
+                onDismiss = { openId = null },
+                onSave = ::save,
+                onDelete = { delete(expense) },
+            )
+        } else {
+            ExpenseSheet(
+                expense = expense,
+                onDismiss = { openId = null },
+                onSave = { category, forWholeMerchant -> viewModel.setCategory(expense, category, forWholeMerchant) },
+                onDelete = { delete(expense) },
+            )
+        }
+    }
 
     if (access != SmsAccess.GRANTED && !state.hasHistory) {
-        Welcome(access, requestAccess)
+        Welcome(access, requestAccess, onAdd = { adding = true })
         return
     }
 
@@ -121,6 +159,12 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
                 },
             )
         },
+        floatingActionButton = {
+            ExtendedFloatingActionButton({ adding = true }) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Text("Add expense", Modifier.padding(start = 8.dp))
+            }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding)) {
@@ -129,7 +173,7 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
                 state = state,
                 filter = filter,
                 onFilter = { filter = it },
-                onOpen = { openExpense = it },
+                onOpen = { openId = it.id },
                 header = {
                     if (access != SmsAccess.GRANTED) {
                         Card(Modifier.fillMaxWidth()) { SmsAccessPrompt(access, requestAccess, Modifier.padding(16.dp)) }
@@ -139,31 +183,17 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
             )
         }
     }
-
-    openExpense?.let { expense ->
-        ExpenseSheet(
-            expense = expense,
-            onDismiss = { openExpense = null },
-            onSave = { category, forWholeMerchant -> viewModel.setCategory(expense, category, forWholeMerchant) },
-            onDelete = {
-                viewModel.delete(expense)
-                scope.launch {
-                    val result = snackbar.showSnackbar("Payment deleted", "Undo", duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) viewModel.restore(expense)
-                }
-            },
-        )
-    }
 }
 
 @Composable
-private fun Welcome(access: SmsAccess, onRequest: () -> Unit) {
+private fun Welcome(access: SmsAccess, onRequest: () -> Unit, onAdd: () -> Unit) {
     Scaffold { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             SmsAccessPrompt(access, onRequest)
+            TextButton(onAdd, Modifier.padding(top = 24.dp)) { Text("Or add expenses by hand") }
         }
     }
 }
@@ -194,7 +224,8 @@ private fun ExpenseList(
     val days = remember(state, filter) {
         state.expenses.filter { filter == null || it.category == filter }.groupBy { it.time.toLocalDate() }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    // The space at the bottom keeps the last expense clear of the Add button.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item { header() }
         if (state.expenses.isEmpty()) {
             item { empty() }
@@ -261,7 +292,7 @@ private fun CategoryRow(total: CategoryTotal, spentPaise: Long, selected: Boolea
 @Composable
 private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
     val context = LocalContext.current
-    val time = DateFormat.getTimeFormat(context).format(Date(expense.time))
+    val detail = if (expense.isManual) "Added by hand" else DateFormat.getTimeFormat(context).format(Date(expense.time))
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +307,7 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(expense.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${expense.category.label} · $time",
+                "${expense.category.label} · $detail",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -290,4 +321,8 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
 }
 
 val Expense.title: String
-    get() = merchant ?: if (category == Category.CASH) "Cash withdrawal" else "Payment"
+    get() = merchant ?: when {
+        category == Category.CASH -> "Cash withdrawal"
+        isManual -> category.label
+        else -> "Payment"
+    }

@@ -3,9 +3,10 @@
 An Android app that reads the payment messages your bank sends, saves each one as an expense on your phone, and sorts it into a category such as Food, Entertainment or Misc.
 
 - Payments are added when the SMS arrives, even if the app is closed. Older payments, and any that were missed, are added when you open the app.
-- If a category is wrong, tap the payment and change it. The app can remember your choice for that shop.
-- Credit card bills and investments go under Transfers. They are listed but not counted as spending, because the purchases on the card are already there.
-- Everything stays on the phone. The app has no internet permission, so your messages can't leave it.
+- You can add other expenses by hand, such as things you paid for in cash. The app suggests a category from what you type.
+- If a category is wrong, tap the expense and change it. The app can remember your choice for that shop.
+- Credit card bills, investments and cash withdrawals are listed but not counted as spending. The purchases on the card are already there, and what you buy with the cash can be added by hand.
+- Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages can't leave it.
 
 It understands messages from Indian banks, in rupees, and runs on Android 8 or later.
 

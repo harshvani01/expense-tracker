@@ -41,6 +41,15 @@ class CategorizerTest {
         check("CHOCOLATE ROOM", Category.MISC)
         check("OLA", Category.TRANSPORT)
         check("PUBLIC LIBRARY", Category.MISC)
+        check("AUTOMATION WORLD", Category.MISC)
+    }
+
+    @Test
+    fun `words people type by hand`() {
+        check("Auto to office", Category.TRANSPORT)
+        check("Bus", Category.TRANSPORT)
+        check("Movie tickets", Category.ENTERTAINMENT)
+        check("Train ticket", Category.TRAVEL)
     }
 
     @Test

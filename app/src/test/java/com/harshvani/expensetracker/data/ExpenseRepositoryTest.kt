@@ -103,6 +103,46 @@ class ExpenseRepositoryTest {
         assertEquals(listOf(Category.HEALTH, Category.MISC), expenses().map { it.category })
     }
 
+    @Test
+    fun `expense added by hand is not merged with an SMS for the same amount`() = runBlocking {
+        repository.save(byHand(250_00, "Lunch"))
+        repository.onSmsReceived(sms(BARE))
+        assertEquals(2, expenses().size)
+    }
+
+    @Test
+    fun `editing an expense replaces it, and undoing a delete brings it back once`() = runBlocking {
+        repository.save(byHand(100_00, "Auto"))
+        repository.save(expenses().single().copy(amountPaise = 120_00))
+        assertEquals(listOf(120_00L), expenses().map { it.amountPaise })
+
+        val deleted = expenses().single()
+        repository.delete(deleted)
+        repository.save(deleted)
+        assertEquals(listOf(deleted), expenses())
+    }
+
+    @Test
+    fun `suggested category prefers what the user chose before over keywords`() = runBlocking {
+        assertEquals(Category.FOOD, repository.suggestCategory("Lunch"))
+        assertEquals(Category.MISC, repository.suggestCategory("Maid"))
+
+        repository.save(byHand(500_00, "Maid", Category.BILLS))
+        assertEquals(Category.BILLS, repository.suggestCategory("maid"))
+
+        repository.setCategory(expenses().single(), Category.HEALTH, forWholeMerchant = true)
+        assertEquals(Category.HEALTH, repository.suggestCategory("maid"))
+    }
+
+    @Test
+    fun `transfers are never suggested for an expense added by hand`() = runBlocking {
+        assertEquals(Category.MISC, repository.suggestCategory("Zerodha"))
+    }
+
+    private fun byHand(amountPaise: Long, name: String, category: Category = Category.MISC) = Expense(
+        amountPaise = amountPaise, merchant = name, category = category, time = NOON, account = null, reference = null, message = "",
+    )
+
     private companion object {
         const val NOON = 1_797_834_600_000L
         const val UPI = "Dear UPI user A/C X1234 debited by 250.0 on date 21Dec26 trf to SWIGGY Refno 612345678901. If not u? call 1800111109. -SBI"

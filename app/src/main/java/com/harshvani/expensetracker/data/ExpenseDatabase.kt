@@ -7,12 +7,10 @@ import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Index
-import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -25,8 +23,11 @@ data class Expense(
     val time: Long,
     val account: String?,
     val reference: String?,
+    /** The SMS the expense came from, or empty if it was added by hand. */
     val message: String,
-)
+) {
+    val isManual get() = message.isEmpty()
+}
 
 /** The user's own choice of category for a shop. */
 @Entity(tableName = "merchant_rules")
@@ -58,11 +59,8 @@ interface ExpenseDao {
     @Query("SELECT EXISTS(SELECT 1 FROM expenses)")
     fun hasExpenses(): Flow<Boolean>
 
-    @Insert
-    suspend fun insert(expense: Expense)
-
-    @Update
-    suspend fun update(expense: Expense)
+    @Upsert
+    suspend fun save(expense: Expense)
 
     @Delete
     suspend fun delete(expense: Expense)
@@ -75,6 +73,9 @@ interface ExpenseDao {
 
     @Query("SELECT category FROM merchant_rules WHERE merchant = :merchant")
     suspend fun categoryFor(merchant: String): Category?
+
+    @Query("SELECT category FROM expenses WHERE merchant = :merchant ORDER BY time DESC LIMIT 1")
+    suspend fun lastCategoryFor(merchant: String): Category?
 
     @Upsert
     suspend fun saveRule(rule: MerchantRule)
