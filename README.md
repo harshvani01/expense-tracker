@@ -1,38 +1,42 @@
 # Expense Tracker
 
-An Android app that reads the payment messages your bank sends, saves each one as an expense on your phone, and sorts it into a category such as Food, Entertainment or Misc.
+An Android app that finds your payments in bank SMS and in notifications, saves each one as an expense on your phone, and sorts it into a category such as Food, Entertainment or Misc.
 
-- Payments are added when the SMS arrives, even if the app is closed. Older payments, and any that were missed, are added when you open the app.
+- It reads your bank's SMS, the notifications of payment and bank apps, and bank emails that Gmail shows as notifications. Turn SMS or notifications on or off in the ⋮ menu.
+- A payment that is reported more than once, for example by SMS and by Google Pay, is added once.
+- Payments are added as they happen, even if the app is closed. Turning on SMS also adds older payments from your inbox.
 - You can add other expenses by hand, such as things you paid for in cash. The app suggests a category from what you type.
 - If a category is wrong, tap the expense and change it. The app can remember your choice for that shop.
 - Credit card bills and investments are listed under Transfers but not counted as spending, because the purchases on the card are already there.
 - Cash withdrawals count as spending. If you also add what you bought with the cash, delete the withdrawal so it isn't counted twice.
 - The app follows your phone's light or dark mode. To always use one of them, choose it in the ⋮ menu.
-- Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages can't leave it.
+- Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages and notifications can't leave it.
 
-It understands messages from Indian banks, in rupees, and runs on Android 8 or later. To put it on your phone, skip to [Install](#install).
+It understands Indian banks and payment apps, in rupees, and runs on Android 8 or later. To put it on your phone, skip to [Install](#install).
 
-## Screenshots
+## Screenshots and video
 
-These are from a simulated Android 17 phone, and the payments are made up. Click an image to enlarge it.
+**[Watch the demo video](docs/play-store/demo-video.mp4)** (1 minute 45 seconds, no sound)
+
+The video and pictures are from a simulated Android 17 phone, and the payments are made up. Click a picture to enlarge it.
 
 **Installing**
 
-Android 15 and later block SMS access for apps installed from a file. The app shows how to allow it.
+On first launch, choose SMS, notifications or both. Android 15 and later block SMS access for apps installed from a file. The app shows how to allow it.
 
-![Steps 1 to 4: installing the APK, the first launch, Android blocking SMS access, and the app's instructions for allowing it](docs/screenshots/1-install.png)
+![Steps 1 to 4: installing the APK, choosing SMS or notifications on first launch, Android blocking SMS access, and the app's instructions for allowing it](docs/screenshots/1-install.png)
 
-**Allowing SMS access**
+**Allowing access**
 
-Once you allow it, the app adds the payments already in your inbox.
+Once you allow SMS, the app adds the payments already in your inbox. You allow notifications separately.
 
-![Steps 5 to 8: allowing restricted settings, allowing SMS access, the monthly total by category, and the payments listed by day](docs/screenshots/2-allow-sms.png)
+![Steps 5 to 8: allowing restricted settings, allowing SMS access, the payments found in old messages, and allowing notification access](docs/screenshots/2-allow-access.png)
 
 **A new payment**
 
-It's added when the bank's SMS arrives, even if the app is closed. Tap it to change the category.
+If your bank sends no SMS for a small payment, the app finds it in the payment app's notification. If both report the same payment, it becomes one expense.
 
-![Steps 9 to 12: a bank SMS arrives, the payment appears in the app, its category is changed to Shopping, and the change is saved](docs/screenshots/3-new-payment.png)
+![Steps 9 to 12: a Google Pay notification for ₹45, the expense it adds, a ₹780 payment reported by both SMS and Google Pay, and the single expense made from the two](docs/screenshots/3-new-payment.png)
 
 **Cash**
 
@@ -42,15 +46,15 @@ Add an expense by hand, or delete a withdrawal you don't want counted.
 
 **Looking around**
 
-Tap a category to see only its payments, go back to earlier months, or switch to the dark theme.
+Tap a category to see only its payments, go back to earlier months, turn SMS or notifications on or off, or switch to the dark theme.
 
-![Steps 17 to 20: only Food payments, the previous month, the theme menu, and the dark theme](docs/screenshots/5-browse.png)
+![Steps 17 to 20: only Food payments, the previous month, the menu with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/5-browse.png)
 
 ## Install
 
 Download `expense-tracker.apk` from the [latest release](https://github.com/harshvani01/expense-tracker/releases/latest). To update later, install the newer APK over the old one. Your expenses are kept.
 
-Phones are careful with apps that want SMS access and don't come from the Play Store. Installing over USB runs into the fewest blocks.
+Phones are careful with apps that want to read SMS or notifications and don't come from the Play Store. Installing over USB runs into the fewest blocks.
 
 **Over USB**
 
@@ -59,7 +63,7 @@ Phones are careful with apps that want SMS access and don't come from the Play S
 
 **From a file**
 
-Copy the APK to the phone and open it. In some countries, India among them, Play Protect [blocks this](https://developers.google.com/android/play-protect/warning-dev-guidance) for every app that asks for SMS access. If that happens, install over USB.
+Copy the APK to the phone and open it. In some countries, India among them, Play Protect [blocks this](https://developers.google.com/android/play-protect/warning-dev-guidance) for every app that asks for SMS or notification access. If that happens, install over USB.
 
 On Samsung phones, Auto Blocker can stop both ways. Turn it off under Settings > Security and privacy while you install.
 
@@ -72,6 +76,14 @@ Open the app and tap **Allow SMS access**. If Android refuses, the app shows the
 | "App was denied access to SMS" (Android 15 or later) | App info > ⋮ > Allow restricted settings, then Permissions > SMS > Allow |
 | You tapped Don't allow twice | App info > Permissions > SMS > Allow |
 | Xiaomi, Redmi or POCO, and no payments show up | Also allow Service SMS in the app's permission list |
+
+## Notification access
+
+From January 2027, many Indian banks [stop sending an SMS](https://economictimes.indiatimes.com/industry/banking/finance/banking/no-more-sms-alerts-from-banks-for-small-transactions/articleshow/136572746.cms) for payments of ₹500 or less. Notifications cover those.
+
+Tap **Allow notification access** and switch it on for Expense Tracker. If Android refuses, open App info > ⋮ > Allow restricted settings, then try again.
+
+The app can only read notifications that your phone shows, so keep them on in your payment app. For bank emails, give your bank your email address and let Gmail show notifications for them. The apps it reads are listed in `notifications/PaymentApps.kt`. All others are ignored, including messaging apps.
 
 ## Build
 
@@ -95,21 +107,36 @@ keyPassword=...
 
 Android only installs an update signed with the same key as the installed app, so keep a backup of the key.
 
+## Play Store files
+
+`docs/play-store` has the pictures and video for the Play Store, in the sizes Google asks for.
+
+| File | Where it goes |
+|---|---|
+| `icon-512.png` | App icon |
+| `feature-graphic-1024x500.png` | Feature graphic |
+| `screenshot-1` to `screenshot-6` | Phone screenshots |
+| `demo-video.mp4` | The SMS permission form, which asks for a video. Upload it to YouTube as unlisted and paste the link |
+
 ## Code
 
 | File | Purpose |
 |---|---|
 | `sms/SmsReceiver.kt` | Runs when an SMS arrives |
-| `sms/SmsParser.kt` | Finds the amount, shop and account in a bank message |
-| `sms/Categorizer.kt` | Keywords for each category |
-| `sms/SmsAccess.kt` | Works out why SMS access is missing |
-| `data/ExpenseRepository.kt` | Saves payments and keeps duplicates out |
+| `notifications/NotificationReader.kt` | Runs when an app shows a notification |
+| `notifications/PaymentApps.kt` | The apps whose notifications are read |
+| `payments/PaymentParser.kt` | Finds the amount, shop and account in a message or notification |
+| `payments/Categorizer.kt` | Keywords for each category |
+| `data/ExpenseRepository.kt` | Saves payments and recognises ones it already has |
 | `ui/` | Screens |
 
-If a message from your bank isn't recognised, add it to `SmsParserTest.kt` and adjust the patterns in `SmsParser.kt` until the test passes. The app then picks up old messages it had skipped.
+If a message or notification isn't recognised, add its text to `PaymentParserTest.kt` and adjust the patterns in `PaymentParser.kt` until the test passes. The app then picks up old messages it had skipped.
 
 ## Limits
 
 - Card payments in a foreign currency are skipped.
 - Refunds are not subtracted. Delete the original payment instead.
-- Only SMS is read, not RCS, WhatsApp or app notifications.
+- RCS and WhatsApp messages are not read.
+- Notifications are read as they appear. Payments from before you turned them on are only found by SMS.
+- An SMS and a notification about the same payment are matched by amount and time. If they arrive more than 10 minutes apart, the payment can be listed twice. Delete one of them.
+- Android 15 and later hide notifications that mention an OTP or PIN from other apps. If your bank's emails do, they can't be read.
