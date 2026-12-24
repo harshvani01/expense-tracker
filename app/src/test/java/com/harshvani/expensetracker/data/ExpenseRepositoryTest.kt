@@ -1,6 +1,10 @@
 package com.harshvani.expensetracker.data
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import com.harshvani.expensetracker.notifications.PaymentApps
+import com.harshvani.expensetracker.notifications.PaymentNotification
+import com.harshvani.expensetracker.payments.PaymentReport
 import com.harshvani.expensetracker.sms.PaymentSms
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -24,7 +28,18 @@ class ExpenseRepositoryTest {
     @After
     fun close() = database.close()
 
-    private fun sms(body: String, time: Long = NOON) = checkNotNull(PaymentSms.from("VM-MYBANK-S", body, time)) { body }
+    private fun sms(body: String, time: Long = NOON, sentAt: Long = time) =
+        checkNotNull(PaymentSms.from("VM-MYBANK-S", body, time, sentAt)) { body }
+
+    private fun notification(text: String, time: Long = NOON, app: String = GOOGLE_PAY) =
+        checkNotNull(PaymentNotification.from(app, if (app == PaymentApps.GMAIL) "HDFC Bank" else "", text, time)) { text }
+
+    private suspend fun receive(vararg reports: PaymentReport) = reports.forEach {
+        if (it is PaymentSms) repository.onSmsReceived(it) else repository.onNotification(it as PaymentNotification)
+    }
+
+    private fun <T> List<T>.permutations(): List<List<T>> =
+        if (isEmpty()) listOf(emptyList()) else flatMap { first -> (this - first).permutations().map { listOf(first) + it } }
 
     private fun expenses() = runBlocking { repository.observe(0, Long.MAX_VALUE).first() }
 
@@ -139,12 +154,137 @@ class ExpenseRepositoryTest {
         assertEquals(Category.MISC, repository.suggestCategory("Zerodha"))
     }
 
+    @Test
+    fun `a payment reported in several ways is one expense, in any order`() = runBlocking {
+        val reports = listOf(
+            notification("You paid ₹250 to Swiggy"),
+            sms(BARE, NOON + 5_000),
+            sms(UPI.replace("SWIGGY", "swiggy@icici"), NOON + 8_000),
+            notification(EMAIL, NOON + 60_000, PaymentApps.GMAIL),
+        )
+        for (order in reports.permutations()) {
+            database.clearAllTables()
+            receive(*order.toTypedArray())
+            val expense = expenses().single()
+            assertEquals(listOf(Category.FOOD, NOON, "1234", "612345678901"), expense.run { listOf(category, time, account, reference) })
+            assertEquals("Swiggy", expense.merchant?.lowercase()?.replaceFirstChar(Char::uppercase))
+            reports.forEach { assertEquals(true, it.text in expense.message) }
+        }
+    }
+
+    @Test
+    fun `two payments of the same amount stay two, in any order`() = runBlocking {
+        val later = NOON + 180_000
+        val reports = listOf(
+            notification("You paid ₹250 to Swiggy"),
+            sms(UPI, NOON + 5_000),
+            notification("You paid ₹250 to Swiggy", later),
+            sms(UPI.replace("612345678901", "612345678902"), later + 5_000),
+        )
+        receive(*reports.toTypedArray())
+        assertEquals(
+            listOf(later to "612345678902", NOON to "612345678901").map { it to setOf(GOOGLE_PAY, PaymentReport.SMS) },
+            expenses().map { (it.time to it.reference) to it.reportedBy },
+        )
+        for (order in reports.permutations()) {
+            database.clearAllTables()
+            receive(*order.toTypedArray())
+            assertEquals(2, expenses().size)
+        }
+    }
+
+    @Test
+    fun `equal payments with two payment apps are both kept, unless they name the same shop`() = runBlocking {
+        receive(notification("You paid ₹20 to Ramesh Tea Stall"), notification("Paid ₹20 to City Parking", NOON + 60_000, PHONE_PE))
+        assertEquals(2, expenses().size)
+        receive(notification("You paid ₹299 to Jio"), notification("Recharge of ₹299 successful for Jio Mobile", NOON + 5_000, PHONE_PE))
+        assertEquals(3, expenses().size)
+    }
+
+    @Test
+    fun `an SMS that was held up for lack of signal still finds its notification`() = runBlocking {
+        receive(notification("You paid ₹250 to Swiggy"), sms(UPI, time = NOON + 3_600_000, sentAt = NOON + 5_000))
+        assertEquals(listOf(NOON), expenses().map { it.time })
+        // Without that, reports an hour apart are about different payments.
+        receive(notification("You paid ₹250 to Swiggy", NOON + 7_200_000), sms(CARD.replace("40", "250"), NOON + 10_800_000))
+        assertEquals(3, expenses().size)
+    }
+
+    @Test
+    fun `cash from an ATM is not merged with a payment of the same amount`() = runBlocking {
+        receive(sms("Rs.250 withdrawn from A/c X1234 at SBI ATM ANDHERI on 21Dec26."), notification("You paid ₹250 to Swiggy", NOON + 60_000))
+        assertEquals(2, expenses().size)
+    }
+
+    @Test
+    fun `a notification shown again is not another payment, the same text later is`() = runBlocking {
+        receive(notification("You paid ₹20 to Ramesh"), notification("You paid ₹20 to Ramesh"))
+        receive(notification("You paid ₹20 to Ramesh! You won a scratch card", NOON + 10_000))
+        assertEquals(listOf("Google Pay\nYou paid ₹20 to Ramesh"), expenses().map { it.message })
+        receive(notification("You paid ₹20 to Ramesh", NOON + 3_600_000))
+        assertEquals(2, expenses().size)
+    }
+
+    @Test
+    fun `deleted payment stays deleted when something else reports it too`() = runBlocking {
+        receive(notification("You paid ₹250 to Swiggy"))
+        val deleted = expenses().single()
+        repository.delete(deleted)
+        receive(sms(UPI, NOON + 5_000))
+        assertEquals(0, repository.addMissedFrom(listOf(sms(UPI, NOON + 5_000))))
+        assertEquals(emptyList<Expense>(), expenses())
+        assertEquals(false, repository.hasExpenses.first())
+
+        repository.save(deleted)
+        assertEquals(listOf(deleted), expenses())
+    }
+
+    @Test
+    fun `reading SMS after a while adds only payments the notifications missed`() = runBlocking {
+        receive(notification("You paid ₹250 to Swiggy"), notification("You paid ₹40 to New Shop", NOON + 86_400_000))
+        val inbox = listOf(sms(UPI, NOON + 5_000), sms(CARD.replace("40", "99"), NOON + 60_000), sms(CARD, NOON + 86_405_000))
+        assertEquals(1, repository.addMissedFrom(inbox))
+        assertEquals(listOf(40_00L, 99_00L, 250_00L), expenses().map { it.amountPaise })
+    }
+
+    @Test
+    fun `the user's category survives a second report`() = runBlocking {
+        receive(notification("You paid ₹250 to Swiggy"))
+        repository.setCategory(expenses().single(), Category.ENTERTAINMENT, forWholeMerchant = false)
+        receive(sms(UPI, NOON + 5_000))
+        assertEquals(listOf(Category.ENTERTAINMENT), expenses().map { it.category })
+    }
+
+    @Test
+    fun `expenses from version 1 are kept and still recognised`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val file = context.getDatabasePath("expenses.db").apply { parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            old.execSQL("CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, amountPaise INTEGER NOT NULL, merchant TEXT COLLATE NOCASE, category TEXT NOT NULL, time INTEGER NOT NULL, account TEXT, reference TEXT, message TEXT NOT NULL)")
+            old.execSQL("CREATE INDEX index_expenses_time ON expenses (time)")
+            old.execSQL("CREATE INDEX index_expenses_reference ON expenses (reference)")
+            old.execSQL("CREATE TABLE merchant_rules (merchant TEXT NOT NULL COLLATE NOCASE, category TEXT NOT NULL, PRIMARY KEY(merchant))")
+            old.execSQL("CREATE TABLE seen_sms (fingerprint TEXT NOT NULL, live INTEGER NOT NULL, inbox INTEGER NOT NULL, PRIMARY KEY(fingerprint))")
+            old.execSQL("INSERT INTO expenses VALUES (1, 25000, 'SWIGGY', 'FOOD', $NOON, '1234', NULL, 'the SMS'), (2, 25000, 'Lunch', 'FOOD', $NOON, NULL, NULL, '')")
+            old.version = 1
+        }
+        val upgraded = ExpenseDatabase.create(context)
+        val repository = ExpenseRepository(upgraded)
+        assertEquals(listOf("Lunch" to true, "SWIGGY" to false), repository.observe(0, Long.MAX_VALUE).first().map { it.merchant to it.isManual })
+        repository.onNotification(notification("You paid ₹250 to Swiggy", NOON + 5_000))
+        assertEquals(2, repository.observe(0, Long.MAX_VALUE).first().size)
+        upgraded.close()
+    }
+
     private fun byHand(amountPaise: Long, name: String, category: Category = Category.MISC) = Expense(
         amountPaise = amountPaise, merchant = name, category = category, time = NOON, account = null, reference = null, message = "",
     )
 
     private companion object {
         const val NOON = 1_797_834_600_000L
+        const val GOOGLE_PAY = "com.google.android.apps.nbu.paisa.user"
+        const val PHONE_PE = "com.phonepe.app"
+        const val EMAIL = "Dear Customer, Rs.250.00 is debited from your account ending 1234 towards VPA swiggy@icici (SWIGGY) on 21-12-26. UPI transaction reference no.: 612345678901."
         const val UPI = "Dear UPI user A/C X1234 debited by 250.0 on date 21Dec26 trf to SWIGGY Refno 612345678901. If not u? call 1800111109. -SBI"
         const val BARE = "Dear Customer, Your A/C XXXXX1234 has a debit by transfer of Rs 250.00 on 21/12/26. Avl Bal Rs 5,000.00.-SBI"
         const val CARD = "Rs.40.00 spent on your SBI Credit Card ending 1234 at NEW SHOP on 21/12/26. Trxn. not done by you?"

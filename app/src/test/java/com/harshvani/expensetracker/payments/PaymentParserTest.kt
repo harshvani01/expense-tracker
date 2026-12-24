@@ -1,21 +1,27 @@
-package com.harshvani.expensetracker.sms
+package com.harshvani.expensetracker.payments
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class SmsParserTest {
+class PaymentParserTest {
 
-    private fun check(message: String, rupees: String, merchant: String?, account: String?, reference: String? = null) {
-        val payment = SmsParser.parse("VM-MYBANK-S", message)
+    private fun check(message: String, rupees: String, merchant: String?, account: String?, reference: String? = null) =
+        checkPayment(PaymentParser.parseMessage("VM-MYBANK-S", message), message, rupees, merchant, account, reference)
+
+    private fun checkInApp(text: String, rupees: String, merchant: String?, account: String? = null, reference: String? = null) =
+        checkPayment(PaymentParser.parseNotification(text), text, rupees, merchant, account, reference)
+
+    private fun checkPayment(payment: Payment?, text: String, rupees: String, merchant: String?, account: String?, reference: String?) =
         assertEquals(
-            message,
+            text,
             listOf(rupees, merchant, account, reference),
             payment?.let { listOf(it.amountPaise.toBigDecimal().movePointLeft(2).toString(), it.merchant, it.account, it.reference) },
         )
-    }
 
-    private fun ignored(message: String, sender: String = "VM-MYBANK-S") = assertNull(message, SmsParser.parse(sender, message))
+    private fun ignored(message: String, sender: String = "VM-MYBANK-S") = assertNull(message, PaymentParser.parseMessage(sender, message))
+
+    private fun ignoredInApp(text: String) = assertNull(text, PaymentParser.parseNotification(text))
 
     @Test
     fun `UPI payments`() {
@@ -163,7 +169,7 @@ class SmsParserTest {
 
     @Test
     fun `cash withdrawal is recognised and keeps the ATM location`() {
-        val payment = SmsParser.parse(
+        val payment = PaymentParser.parseMessage(
             "VM-SBIINB-S",
             "Dear Customer, Rs.2000 withdrawn at SBI ATM ANDHERI EAST from A/cX1234 on 21Dec26. Available Balance Rs.9000.50. If not withdrawn by you, call 1800111109",
         )
@@ -217,5 +223,110 @@ class SmsParserTest {
     @Test
     fun `shop receipts are ignored because the bank also reports the payment`() {
         ignored("Thank you for shopping at DMART. Bill amount Rs.1,234.00 paid by card. Visit again!")
+    }
+
+    @Test
+    fun `bank emails`() {
+        check(
+            "❗ You have done a UPI txn. Check details!\nDear Customer,\nGreetings from HDFC Bank!\nRs.20.00 is debited from your account ending 1234 " +
+                "towards VPA *********hpmi@pty (RAMESH TEA STALL) on 02-01-27.\nUPI transaction reference no.: 700212345678.\n" +
+                "If you did not authorize this transaction, please report it immediately by calling 18002586161 Or SMS BLOCK UPI to 7308080808.",
+            "20.00", "RAMESH TEA STALL", "1234", "700212345678",
+        )
+        check(
+            "Dear Customer, Rs.40.00 has been debited from account 1234 to VPA ramesh.tea@ybl RAMESH TEA STALL on 02-01-27. " +
+                "Your UPI transaction reference number is 700212345678. Warm Regards, HDFC Bank",
+            "40.00", "RAMESH TEA STALL", "1234", "700212345678",
+        )
+        check(
+            "Rs.500.00 has been debited from your HDFC Bank RuPay Credit Card XX1234 to merchant@upi Sample Store on 02-01-27.",
+            "500.00", "Sample Store", "1234",
+        )
+        check(
+            "INR 20.00 was debited from your A/c no. XX1234.\nDear Customer,\nAmount Debited: INR 20.00\nAccount Number: XX1234\n" +
+                "Date & Time: 02-01-27, 19:12:55 IST\nTransaction Info: UPI/P2M/700212345678/RAMESH TEA\nPlease do not share your OTP with anyone.",
+            "20.00", "RAMESH TEA", "1234", "700212345678",
+        )
+        check(
+            "You have successfully made a UPI payment of ₹120 using the iMobile app to RAMESH KUMAR. The payment was initiated from your " +
+                "ICICI bank account XXXXXXXX1234 through transaction ID 700212345678 on Jan 02, 2027 at 09:44 PM.",
+            "120.00", "RAMESH KUMAR", "1234", "700212345678",
+        )
+        check(
+            "An amount of INR 160.00 has been DEBITED on 02/01/27 from your account XXXXX21234 to RAMESH KUMAR with UPI Ref No.:700212345678. " +
+                "Total Available Balance INR 908.89.",
+            "160.00", "RAMESH KUMAR", "1234", "700212345678",
+        )
+        check(
+            "Your ICICI Bank Credit Card XX1234 has been used for a transaction of INR 127.00 on Jan 02, 2027 at 12:40:41. " +
+                "Info: FRESH VEGETABLES. The Available Credit Limit on your card is INR 1,50,321.18",
+            "127.00", "FRESH VEGETABLES", "1234",
+        )
+    }
+
+    @Test
+    fun `payments in app notifications`() {
+        checkInApp("Google Pay\nYou paid ₹250 to Swiggy", "250.00", "Swiggy")
+        checkInApp("You paid ₹1,200.50 to Uber India\nTap to view", "1200.50", "Uber India")
+        checkInApp("You paid Ravi Kumar ₹250\nTap to view", "250.00", "Ravi Kumar")
+        checkInApp("You sent Rs. 500 to Amit", "500.00", "Amit")
+        checkInApp("Payment successful\n₹250 paid to Ravi Kumar", "250.00", "Ravi Kumar")
+        checkInApp("Payment successful!\n₹1,000 sent to Dr Arjun Rao", "1000.00", "Dr Arjun Rao")
+        checkInApp("Payment successful\n₹250 to Ravi Kumar", "250.00", "Ravi Kumar")
+        checkInApp("Paid ₹250\nto Ravi Kumar", "250.00", "Ravi Kumar")
+        checkInApp("Paid to Ravi Kumar\n₹250 debited from HDFC Bank XX1234", "250.00", "Ravi Kumar", "1234")
+        checkInApp("₹250 paid to Swiggy • HDFC Bank ••1234", "250.00", "Swiggy", "1234")
+        checkInApp("Paid Rs.45 to Meena Stores from Paytm UPI", "45.00", "Meena Stores")
+        checkInApp("₹75 paid successfully to Reliance Fresh", "75.00", "Reliance Fresh")
+        checkInApp("Money sent to Ravi ₹500", "500.00", "Ravi")
+        checkInApp("Payment of ₹99 to irctc@sbi is successful", "99.00", "irctc@sbi")
+        checkInApp("Payment of ₹500 to Swiggy successful", "500.00", "Swiggy")
+        checkInApp("₹349 paid to Apollo Pharmacy using Amazon Pay UPI", "349.00", "Apollo Pharmacy")
+        checkInApp("AutoPay\n₹199 paid to Netflix via AutoPay", "199.00", "Netflix")
+        checkInApp("Recharge of Rs. 299 successful for Jio Mobile", "299.00", "Jio Mobile")
+        checkInApp("₹20 debited from your Paytm Wallet for payment to Ramesh Tea", "20.00", "Ramesh Tea")
+        checkInApp("You've paid ₹60 to Zomato! You won a scratch card", "60.00", "Zomato")
+        checkInApp("₹650 paid at Shoppers Stop", "650.00", "Shoppers Stop")
+        checkInApp("₹1,299 spent at Amazon on your SBI Card ending 1234", "1299.00", "Amazon", "1234")
+        checkInApp("Money sent!\n₹500 to Ravi", "500.00", "Ravi")
+        checkInApp("Payment done! Your bill of ₹599 is paid", "599.00", null)
+        checkInApp("Credit card bill paid\n₹5,000 paid towards your HDFC Bank Credit Card", "5000.00", "HDFC Bank Credit Card")
+        checkInApp(
+            "ICICI Bank Acct XX123 debited for Rs 250.00 on 02-Jan-27; SWIGGY credited. UPI:700212345678. Call 18002662 for dispute.",
+            "250.00", "SWIGGY", "123", "700212345678",
+        )
+    }
+
+    @Test
+    fun `other notifications of payment apps are ignored`() {
+        // Money coming in
+        ignoredInApp("RAJU KUMAR paid you ₹10.00\nPayment from PhonePe")
+        ignoredInApp("asha@ybl sent you ₹500")
+        ignoredInApp("Rahul sent ₹500\nTap to view")
+        ignoredInApp("₹500 sent to your bank account by Rahul")
+        ignoredInApp("Payment of Rs. 500 received from Amit Kumar")
+        ignoredInApp("₹10 received")
+        ignoredInApp("₹500 credited to your A/c XX1234")
+        ignoredInApp("₹500 added to your wallet. Transaction successful")
+        ignoredInApp("Refund of ₹250 from Swiggy is successful")
+        // Not paid, or not yet
+        ignoredInApp("Payment failed\n₹250 to Ravi Kumar could not be paid")
+        ignoredInApp("Payment of ₹250 to Ravi Kumar is pending")
+        ignoredInApp("Your payment of ₹250 to Swiggy wasn't successful")
+        ignoredInApp("Rahul has requested ₹500 from you")
+        ignoredInApp("Complete your payment of ₹500 to Swiggy")
+        ignoredInApp("AutoPay set up for Netflix. ₹199 will be debited on 5 Jan")
+        ignoredInApp("Reminder: your Airtel bill of ₹599 is due tomorrow")
+        ignoredInApp("123456 is your OTP to pay ₹500")
+        ignoredInApp("Rahul paid ₹900 for Dinner. You owe ₹300")
+        // Offers and summaries
+        ignoredInApp("You've won ₹50 cashback!\nScratch your card now")
+        ignoredInApp("₹21 cashback for the ₹500 you paid to Swiggy")
+        ignoredInApp("You saved ₹50 on your payment of ₹200 to Zomato. Payment successful")
+        ignoredInApp("₹2,000 loan approved! Transaction completed in 2 minutes")
+        ignoredInApp("Get up to ₹200 back on your next payment")
+        ignoredInApp("Pay any bill of ₹100+ on BHIM")
+        ignoredInApp("Get the Retro Watch at only ₹299")
+        ignoredInApp("You spent ₹12,000 last month. See where it went")
     }
 }

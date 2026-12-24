@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +35,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,10 +45,12 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,14 +63,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.harshvani.expensetracker.Access
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
+import com.harshvani.expensetracker.notifications.NotificationAccess
+import com.harshvani.expensetracker.payments.Source
 import com.harshvani.expensetracker.sms.SmsAccess
 import com.harshvani.expensetracker.sms.hasServiceSmsPermission
 import kotlinx.coroutines.flow.first
@@ -73,31 +86,64 @@ import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.util.Date
 
+/** A place the app looks for payments: whether the user wants it to, and whether Android allows it. */
+private class SourceState(val source: Source, private val activity: Activity, access: MutableState<Access>) {
+    var isOn by mutableStateOf(source.isOn(activity))
+        private set
+    var access by access
+
+    val isActive get() = isOn && access == Access.GRANTED
+    val needsAccess get() = isOn && access != Access.GRANTED
+
+    fun turn(on: Boolean) {
+        source.turn(on, activity)
+        isOn = on
+    }
+
+    /** Notices changes the user made in Android's settings. */
+    fun refresh() {
+        if (source.isGranted(activity)) access = Access.GRANTED else if (access == Access.GRANTED) access = Access.NOT_ASKED
+    }
+}
+
+private fun Source.isGranted(activity: Activity): Boolean = when (this) {
+    Source.SMS -> SmsAccess.isGranted(activity)
+    Source.NOTIFICATIONS -> NotificationAccess.isGranted(activity)
+}
+
+@Composable
+private fun rememberSourceState(source: Source, activity: Activity): SourceState {
+    val access = rememberSaveable { mutableStateOf(if (source.isGranted(activity)) Access.GRANTED else Access.NOT_ASKED) }
+    return remember { SourceState(source, activity, access) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
     val activity = checkNotNull(LocalActivity.current)
-    var access by rememberSaveable {
-        mutableStateOf(if (SmsAccess.isGranted(activity)) SmsAccess.GRANTED else SmsAccess.NOT_ASKED)
+    val sms = rememberSourceState(Source.SMS, activity)
+    val notifications = rememberSourceState(Source.NOTIFICATIONS, activity)
+
+    val smsRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        sms.access = SmsAccess.afterRequest(activity)
     }
-    val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        access = SmsAccess.afterRequest(activity)
+    val notificationRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        notifications.access = NotificationAccess.afterRequest(activity)
     }
-    val requestAccess = { permissionRequest.launch(SmsAccess.PERMISSIONS) }
+    val requestSms = { smsRequest.launch(SmsAccess.PERMISSIONS) }
+    val requestNotifications = { NotificationAccess.request(activity) { notificationRequest.launch(it) } }
 
     // Also runs when the user returns from Settings, so a change made there shows up straight away.
-    LifecycleResumeEffect(Unit) {
-        if (SmsAccess.isGranted(activity)) {
-            access = SmsAccess.GRANTED
-            viewModel.addMissedPayments()
-        } else if (access == SmsAccess.GRANTED) {
-            access = SmsAccess.NOT_ASKED
-        }
+    LifecycleResumeEffect(sms.isOn) {
+        sms.refresh()
+        notifications.refresh()
+        if (sms.isActive) viewModel.addMissedPayments()
         onPauseOrDispose {}
     }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     LaunchedEffect(viewModel.justAdded) {
         val added = viewModel.justAdded
         if (added > 0) {
@@ -146,8 +192,15 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
         }
     }
 
-    if (access != SmsAccess.GRANTED && !state.hasHistory) {
-        Welcome(access, requestAccess, onAdd = { adding = true })
+    if (!state.hasHistory && !sms.isActive && !notifications.isActive && (sms.isOn || notifications.isOn)) {
+        Welcome(onAdd = { adding = true }) {
+            if (sms.isOn) Card(Modifier.fillMaxWidth()) { SmsAccessPrompt(sms.access, requestSms, Modifier.padding(16.dp)) }
+            if (notifications.isOn) {
+                Card(Modifier.fillMaxWidth()) {
+                    NotificationAccessPrompt(notifications.access, requestNotifications, Modifier.padding(16.dp))
+                }
+            }
+        }
         return
     }
 
@@ -164,7 +217,11 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
                     IconButton({ filter = null; viewModel.changeMonth(1) }, enabled = state.month < YearMonth.now()) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
                     }
-                    ThemeMenu(activity)
+                    Menu(activity, listOf(sms, notifications)) { source ->
+                        source.turn(!source.isOn)
+                        // The prompt for it is at the top of the list.
+                        if (source.needsAccess) scope.launch { listState.animateScrollToItem(0) }
+                    }
                 },
             )
         },
@@ -180,23 +237,36 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
             if (viewModel.isScanning && viewModel.messagesScanned == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             ExpenseList(
                 state = state,
+                listState = listState,
                 // Shows everything again once the last expense of that category has been deleted.
                 filter = filter.takeIf { category -> state.expenses.any { it.category == category } },
                 onFilter = { filter = it },
                 onOpen = { openId = it.id },
                 header = {
-                    if (access != SmsAccess.GRANTED) {
-                        Card(Modifier.fillMaxWidth()) { SmsAccessPrompt(access, requestAccess, Modifier.padding(16.dp)) }
+                    // One at a time, so that the expenses stay in view.
+                    if (sms.needsAccess) {
+                        Card(Modifier.fillMaxWidth()) {
+                            SmsAccessPrompt(sms.access, requestSms, Modifier.padding(16.dp), onSkip = { sms.turn(false) })
+                        }
+                    } else if (notifications.needsAccess) {
+                        Card(Modifier.fillMaxWidth()) {
+                            NotificationAccessPrompt(
+                                access = notifications.access,
+                                onRequest = requestNotifications,
+                                modifier = Modifier.padding(16.dp),
+                                onSkip = { notifications.turn(false) },
+                            )
+                        }
                     }
                 },
-                empty = { EmptyMonth(state, viewModel.messagesScanned) },
+                empty = { EmptyMonth(state, viewModel.messagesScanned, readsSms = sms.isActive, readsNotifications = notifications.isActive) },
             )
         }
     }
 }
 
 @Composable
-private fun ThemeMenu(activity: Activity) {
+private fun Menu(activity: Activity, sources: List<SourceState>, onToggle: (SourceState) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<ThemeChoice?>(null) }
 
@@ -210,8 +280,30 @@ private fun ThemeMenu(activity: Activity) {
     }
 
     Box {
-        IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, "Theme") }
+        IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
         DropdownMenu(open, onDismissRequest = { open = false }) {
+            MenuTitle("Read payments from")
+            sources.forEach { source ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(source.source.label)
+                            if (source.needsAccess) Text("Needs access", style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    onClick = {
+                        onToggle(source)
+                        if (source.needsAccess) open = false
+                    },
+                    modifier = Modifier.semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(source.isOn)
+                    },
+                    trailingIcon = { Switch(source.isOn, onCheckedChange = null) },
+                )
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            MenuTitle("Theme")
             val current = ThemeChoice.current(activity)
             ThemeChoice.entries.forEach { choice ->
                 DropdownMenuItem(
@@ -228,28 +320,44 @@ private fun ThemeMenu(activity: Activity) {
 }
 
 @Composable
-private fun Welcome(access: SmsAccess, onRequest: () -> Unit, onAdd: () -> Unit) {
+private fun MenuTitle(text: String) {
+    Text(
+        text,
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun Welcome(onAdd: () -> Unit, choices: @Composable () -> Unit) {
     Scaffold { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
-            SmsAccessPrompt(access, onRequest)
-            TextButton(onAdd, Modifier.padding(top = 24.dp)) { Text("Or add expenses by hand") }
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("How should the app find your payments?", style = MaterialTheme.typography.headlineSmall)
+                Text("Choose one or both. You can change this later in the ⋮ menu.")
+            }
+            choices()
+            TextButton(onAdd) { Text("Or add expenses by hand") }
         }
     }
 }
 
 @Composable
-private fun EmptyMonth(state: ExpensesState, messagesScanned: Int?) {
+private fun EmptyMonth(state: ExpensesState, messagesScanned: Int?, readsSms: Boolean, readsNotifications: Boolean) {
     Column(Modifier.padding(horizontal = 8.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         when {
             state.hasHistory -> Text("No payments in ${state.month.label()}.")
-            messagesScanned == null -> Text("Looking for payments in your messages…")
-            else -> {
+            readsSms && messagesScanned == null -> Text("Looking for payments in your messages…")
+            readsSms -> {
                 Text("No payments found yet. Messages checked: $messagesScanned. New payments will show up here on their own.")
                 if (hasServiceSmsPermission) ServiceSmsPrompt()
             }
+            readsNotifications -> Text("No payments yet. New ones will show up here on their own.")
+            else -> Text("No expenses yet. Add one by hand, or let the app find your payments in the ⋮ menu.")
         }
     }
 }
@@ -257,6 +365,7 @@ private fun EmptyMonth(state: ExpensesState, messagesScanned: Int?) {
 @Composable
 private fun ExpenseList(
     state: ExpensesState,
+    listState: LazyListState,
     filter: Category?,
     onFilter: (Category?) -> Unit,
     onOpen: (Expense) -> Unit,
@@ -267,7 +376,7 @@ private fun ExpenseList(
         state.expenses.filter { filter == null || it.category == filter }.groupBy { it.time.toLocalDate() }
     }
     // The space at the bottom keeps the last expense clear of the Add button.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item { header() }
         if (state.expenses.isEmpty()) {
             item { empty() }

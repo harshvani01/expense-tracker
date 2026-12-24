@@ -11,7 +11,11 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "expenses", indices = [Index("time"), Index("reference")])
@@ -23,10 +27,14 @@ data class Expense(
     val time: Long,
     val account: String?,
     val reference: String?,
-    /** The SMS the expense came from, or empty if it was added by hand. */
+    /** Text of the SMS and notifications that reported the payment, or empty if it was added by hand. */
     val message: String,
+    /** Who reported the payment: "sms" or the package name of an app. Empty if it was added by hand. */
+    @ColumnInfo(defaultValue = "") val reportedBy: Set<String> = emptySet(),
+    /** Deleted payments are only hidden, so that they don't come back when something else reports them too. */
+    @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
 ) {
-    val isManual get() = message.isEmpty()
+    val isManual get() = reportedBy.isEmpty()
 }
 
 /** The user's own choice of category for a shop. */
@@ -39,11 +47,12 @@ data class MerchantRule(
 /**
  * How often a message was seen on arrival and in the inbox.
  *
- * Every message normally shows up both ways, so the higher number is the real count. Unlike
+ * Every SMS normally shows up both ways, so the higher number is the real count. Unlike
  * comparing timestamps, this can't list a payment twice, whichever way it shows up first.
+ * Notifications are kept here too, but those only arrive.
  */
 @Entity(tableName = "seen_sms")
-data class SeenSms(
+data class SeenMessage(
     @PrimaryKey val fingerprint: String,
     val live: Int = 0,
     val inbox: Int = 0,
@@ -53,10 +62,10 @@ data class SeenSms(
 
 @Dao
 interface ExpenseDao {
-    @Query("SELECT * FROM expenses WHERE time >= :from AND time < :to ORDER BY time DESC, id DESC")
+    @Query("SELECT * FROM expenses WHERE time >= :from AND time < :to AND NOT isDeleted ORDER BY time DESC, id DESC")
     fun observe(from: Long, to: Long): Flow<List<Expense>>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM expenses)")
+    @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE NOT isDeleted)")
     fun hasExpenses(): Flow<Boolean>
 
     @Upsert
@@ -68,13 +77,13 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE reference = :reference LIMIT 1")
     suspend fun findByReference(reference: String): Expense?
 
-    @Query("SELECT * FROM expenses WHERE amountPaise = :amountPaise AND account = :account AND time BETWEEN :from AND :to")
-    suspend fun findSimilar(amountPaise: Long, account: String, from: Long, to: Long): List<Expense>
+    @Query("SELECT * FROM expenses WHERE amountPaise = :amountPaise AND time BETWEEN :from AND :to")
+    suspend fun findByAmount(amountPaise: Long, from: Long, to: Long): List<Expense>
 
     @Query("SELECT category FROM merchant_rules WHERE merchant = :merchant")
     suspend fun categoryFor(merchant: String): Category?
 
-    @Query("SELECT category FROM expenses WHERE merchant = :merchant ORDER BY time DESC LIMIT 1")
+    @Query("SELECT category FROM expenses WHERE merchant = :merchant AND NOT isDeleted ORDER BY time DESC LIMIT 1")
     suspend fun lastCategoryFor(merchant: String): Category?
 
     @Upsert
@@ -87,21 +96,39 @@ interface ExpenseDao {
     suspend fun setCategoryForAll(merchant: String, category: Category)
 
     @Query("SELECT * FROM seen_sms WHERE fingerprint = :fingerprint")
-    suspend fun seen(fingerprint: String): SeenSms?
+    suspend fun seen(fingerprint: String): SeenMessage?
 
     @Query("SELECT * FROM seen_sms")
-    suspend fun allSeen(): List<SeenSms>
+    suspend fun allSeen(): List<SeenMessage>
 
     @Upsert
-    suspend fun saveSeen(seen: SeenSms)
+    suspend fun saveSeen(seen: SeenMessage)
 }
 
-@Database(entities = [Expense::class, MerchantRule::class, SeenSms::class], version = 1)
+class SetConverter {
+    @TypeConverter
+    fun toText(set: Set<String>): String = set.joinToString(",")
+
+    @TypeConverter
+    fun toSet(text: String): Set<String> = text.split(',').filter(String::isNotEmpty).toSet()
+}
+
+@Database(entities = [Expense::class, MerchantRule::class, SeenMessage::class], version = 2)
+@TypeConverters(SetConverter::class)
 abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun dao(): ExpenseDao
 
     companion object {
         fun create(context: Context): ExpenseDatabase =
-            Room.databaseBuilder(context, ExpenseDatabase::class.java, "expenses.db").build()
+            Room.databaseBuilder(context, ExpenseDatabase::class.java, "expenses.db").addMigrations(ADD_REPORTERS).build()
+
+        private val ADD_REPORTERS = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN reportedBy TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0")
+                // Version 1 only read SMS. An expense without one was added by hand.
+                db.execSQL("UPDATE expenses SET reportedBy = 'sms' WHERE message != ''")
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-package com.harshvani.expensetracker.sms
+package com.harshvani.expensetracker.payments
 
 import com.harshvani.expensetracker.data.Category
 import org.junit.Assert.assertEquals
@@ -62,5 +62,11 @@ class CategorizerTest {
         check("PHOENIX MALL", Category.CASH, cash = true)
         check(null, Category.TRANSPORT, message = "Rs.65 debited from your FASTag account")
         check(null, Category.MISC, message = "Rs.65 debited from your account")
+    }
+
+    @Test
+    fun `paying a card bill is a transfer`() {
+        check("HDFC Bank Credit Card", Category.TRANSFERS)
+        check(null, Category.TRANSFERS, message = "Your credit card bill payment of ₹5,000 is successful")
     }
 }

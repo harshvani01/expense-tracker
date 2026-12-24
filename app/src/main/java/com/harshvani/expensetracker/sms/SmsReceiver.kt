@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.harshvani.expensetracker.ExpenseApp
+import com.harshvani.expensetracker.payments.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -13,12 +14,13 @@ import kotlinx.coroutines.launch
 class SmsReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION || !Source.SMS.isOn(context)) return
         // A long message arrives in several parts.
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent).orEmpty().filterNotNull()
-        val sender = parts.firstOrNull()?.displayOriginatingAddress ?: return
+        val first = parts.firstOrNull() ?: return
+        val sender = first.displayOriginatingAddress ?: return
         val body = parts.joinToString("") { it.displayMessageBody.orEmpty() }
-        val sms = PaymentSms.from(sender, body, System.currentTimeMillis()) ?: return
+        val sms = PaymentSms.from(sender, body, time = System.currentTimeMillis(), sentAt = first.timestampMillis) ?: return
 
         val repository = (context.applicationContext as ExpenseApp).repository
         val pending = goAsync()

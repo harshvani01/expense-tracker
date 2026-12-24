@@ -25,7 +25,7 @@ import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
 import java.util.Date
 
-/** Details of a payment found in an SMS. */
+/** Details of a payment found in an SMS or notification. */
 @Composable
 fun ExpenseSheet(
     expense: Expense,

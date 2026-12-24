@@ -1,4 +1,4 @@
-package com.harshvani.expensetracker.sms
+package com.harshvani.expensetracker.payments
 
 import com.harshvani.expensetracker.data.Category
 
@@ -61,8 +61,11 @@ object Categorizer {
 
     fun categorize(payment: Payment, message: String): Category {
         if (payment.isCashWithdrawal) return Category.CASH
-        return payment.merchant?.let(::fromName)
-            ?: if (message.contains("fastag", ignoreCase = true)) Category.TRANSPORT else Category.MISC
+        return payment.merchant?.let(::fromName) ?: when {
+            message.contains("fastag", ignoreCase = true) -> Category.TRANSPORT
+            message.contains("credit card bill", ignoreCase = true) -> Category.TRANSFERS
+            else -> Category.MISC
+        }
     }
 
     /** Returns null if the name contains no known keyword. */

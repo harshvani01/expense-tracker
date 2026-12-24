@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import com.harshvani.expensetracker.settings
 
 enum class ThemeChoice(val label: String) {
     PHONE("Same as phone"),
@@ -28,7 +29,7 @@ enum class ThemeChoice(val label: String) {
     }
 
     fun applyTo(activity: Activity) {
-        preferences(activity).edit { putString(KEY, name) }
+        activity.settings.edit { putString(KEY, name) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Restarts the activity if needed, and gives Android's launch screen the same theme.
             activity.getSystemService(UiModeManager::class.java).setApplicationNightMode(
@@ -46,10 +47,8 @@ enum class ThemeChoice(val label: String) {
     companion object {
         private const val KEY = "theme"
 
-        private fun preferences(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
         fun current(context: Context): ThemeChoice =
-            preferences(context).getString(KEY, null)?.let(::valueOf) ?: PHONE
+            context.settings.getString(KEY, null)?.let(::valueOf) ?: PHONE
     }
 }
 

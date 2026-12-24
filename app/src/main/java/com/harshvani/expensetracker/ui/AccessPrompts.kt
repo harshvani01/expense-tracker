@@ -2,6 +2,7 @@ package com.harshvani.expensetracker.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -12,27 +13,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.harshvani.expensetracker.sms.SmsAccess
-import com.harshvani.expensetracker.sms.openAppInfo
+import com.harshvani.expensetracker.Access
+import com.harshvani.expensetracker.openAppInfo
 import com.harshvani.expensetracker.sms.openServiceSmsPermission
 
-/** Explains why SMS access is missing and what will fix it. The steps differ depending on who said no. */
+/**
+ * Explains why SMS access is missing and what will fix it. The steps differ depending on who said no.
+ * Has a "Not now" button if [onSkip] is given.
+ */
 @Composable
-fun SmsAccessPrompt(access: SmsAccess, onRequest: () -> Unit, modifier: Modifier = Modifier) {
+fun SmsAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier = Modifier, onSkip: (() -> Unit)? = null) {
     val context = LocalContext.current
     when (access) {
-        SmsAccess.GRANTED -> Unit
+        Access.GRANTED -> Unit
 
-        SmsAccess.NOT_ASKED -> Prompt(
-            title = "Let the app read your bank messages",
-            text = "It finds the payments in them and saves each one as an expense. " +
-                "Everything stays on this phone. The app has no internet access.",
+        Access.NOT_ASKED -> Prompt(
+            title = "Read bank SMS",
+            text = "Finds the payments in your bank's messages, old and new, and saves each one as an expense, " +
+                "even when the app is closed. Nothing leaves this phone.",
             modifier = modifier,
+            onSkip = onSkip,
         ) {
             Button(onRequest) { Text("Allow SMS access") }
         }
 
-        SmsAccess.RESTRICTED -> Prompt(
+        Access.RESTRICTED -> Prompt(
             title = "Android blocked SMS access",
             text = "It does this to apps that don't come from the Play Store. You only need to unblock it once:",
             steps = listOf(
@@ -42,23 +47,61 @@ fun SmsAccessPrompt(access: SmsAccess, onRequest: () -> Unit, modifier: Modifier
                 "Come back here.",
             ),
             modifier = modifier,
+            onSkip = onSkip,
         ) {
             Button(context::openAppInfo) { Text("Open app info") }
             TextButton(onRequest) { Text("Try again") }
         }
 
-        SmsAccess.DENIED -> Prompt(
+        Access.DENIED -> Prompt(
             title = "SMS access is turned off",
-            text = "The app can't find your payments without it. To turn it on:",
+            text = "To turn it on:",
             steps = listOf(
                 "Tap Open app info below.",
                 "Tap Permissions, then SMS, then Allow.",
                 "Come back here.",
             ),
             modifier = modifier,
+            onSkip = onSkip,
         ) {
             Button(context::openAppInfo) { Text("Open app info") }
             TextButton(onRequest) { Text("Try again") }
+        }
+    }
+}
+
+/** The same for notification access. Android has a settings page for it instead of a dialog. */
+@Composable
+fun NotificationAccessPrompt(access: Access, onRequest: () -> Unit, modifier: Modifier = Modifier, onSkip: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    when (access) {
+        Access.GRANTED -> Unit
+
+        Access.NOT_ASKED, Access.DENIED -> Prompt(
+            title = "Read payment notifications",
+            text = "Many banks no longer send an SMS for small UPI payments. The app can find them in notifications from " +
+                "payment apps, bank apps and bank emails in Gmail, even when it's closed. It ignores all other notifications, " +
+                "and nothing leaves this phone.",
+            modifier = modifier,
+            onSkip = onSkip,
+        ) {
+            Button(onRequest) { Text("Allow notification access") }
+        }
+
+        Access.RESTRICTED -> Prompt(
+            title = "Notification access is still off",
+            text = "If Android didn't let you turn it on, that's because the app doesn't come from the Play Store. " +
+                "You only need to unblock it once:",
+            steps = listOf(
+                "Tap Open app info below.",
+                "Tap ⋮ in the top corner, then Allow restricted settings.",
+                "Come back here and tap Allow notification access.",
+            ),
+            modifier = modifier,
+            onSkip = onSkip,
+        ) {
+            Button(context::openAppInfo) { Text("Open app info") }
+            TextButton(onRequest) { Text("Allow notification access") }
         }
     }
 }
@@ -82,6 +125,7 @@ private fun Prompt(
     text: String,
     modifier: Modifier = Modifier,
     steps: List<String> = emptyList(),
+    onSkip: (() -> Unit)? = null,
     buttons: @Composable () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,6 +137,9 @@ private fun Prompt(
                 Text(step, style = MaterialTheme.typography.bodyLarge)
             }
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            buttons()
+            if (onSkip != null) TextButton(onSkip) { Text("Not now") }
+        }
     }
 }
