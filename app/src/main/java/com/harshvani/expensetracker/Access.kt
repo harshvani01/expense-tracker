@@ -36,5 +36,9 @@ fun Context.isSideloaded(): Boolean {
 }
 
 fun Context.openAppInfo() {
-    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            // Android 13 and 14 leave out "Allow restricted settings" if they aren't told the app's ID.
+            .putExtra("uId", applicationInfo.uid),
+    )
 }

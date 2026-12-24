@@ -52,20 +52,27 @@ Tap a category to see only its payments, go back to earlier months, turn SMS or 
 
 ## Install
 
-Download `expense-tracker.apk` from the [latest release](https://github.com/harshvani01/expense-tracker/releases/latest). To update later, install the newer APK over the old one. Your expenses are kept.
+Download `expense-tracker.apk` from the [latest release](https://github.com/harshvani01/expense-tracker/releases/latest).
 
-Phones are careful with apps that want to read SMS or notifications and don't come from the Play Store. Installing over USB runs into the fewest blocks.
+In India and some other countries, Google Play Protect [blocks](https://developers.google.com/android/play-protect/warning-dev-guidance) apps that can read SMS or notifications if they were downloaded with a browser, chat app or file manager. You see "App blocked to protect your device", or only "App not installed". There are two ways around it.
+
+**On the phone**
+
+1. In the Play Store, tap your profile picture, then **Play Protect**, then the gear icon.
+2. Turn off **Scan apps with Play Protect** and choose **Pause**.
+3. Open the APK and install it.
+4. Turn scanning back on. If you forget, it turns itself on the next day. The app stays installed.
 
 **Over USB**
 
 1. On the phone, open Settings > About phone and tap Build number seven times. Then turn on USB debugging under Developer options.
 2. Connect the phone to a computer that has [adb](https://developer.android.com/tools/releases/platform-tools) and run `adb install expense-tracker.apk`.
 
-**From a file**
-
-Copy the APK to the phone and open it. In some countries, India among them, Play Protect [blocks this](https://developers.google.com/android/play-protect/warning-dev-guidance) for every app that asks for SMS or notification access. If that happens, install over USB.
-
 On Samsung phones, Auto Blocker can stop both ways. Turn it off under Settings > Security and privacy while you install.
+
+**Updating**
+
+Install the newer APK over the old one. Your expenses are kept. If Play Protect recommends a scan, you can skip it with More details > Install without scanning.
 
 ## SMS access
 
