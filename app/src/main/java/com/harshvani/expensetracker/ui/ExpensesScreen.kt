@@ -180,7 +180,8 @@ fun ExpensesScreen(viewModel: ExpensesViewModel = viewModel()) {
             if (viewModel.isScanning && viewModel.messagesScanned == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             ExpenseList(
                 state = state,
-                filter = filter,
+                // Shows everything again once the last expense of that category has been deleted.
+                filter = filter.takeIf { category -> state.expenses.any { it.category == category } },
                 onFilter = { filter = it },
                 onOpen = { openId = it.id },
                 header = {
