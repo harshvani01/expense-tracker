@@ -10,7 +10,41 @@ An Android app that reads the payment messages your bank sends, saves each one a
 - The app follows your phone's light or dark mode. To always use one of them, choose it in the ⋮ menu.
 - Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages can't leave it.
 
-It understands messages from Indian banks, in rupees, and runs on Android 8 or later.
+It understands messages from Indian banks, in rupees, and runs on Android 8 or later. To put it on your phone, skip to [Install](#install).
+
+## Screenshots
+
+These are from a simulated Android 17 phone, and the payments are made up. Click an image to enlarge it.
+
+**Installing**
+
+Android 15 and later block SMS access for apps installed from a file. The app shows how to allow it.
+
+![Steps 1 to 4: installing the APK, the first launch, Android blocking SMS access, and the app's instructions for allowing it](docs/screenshots/1-install.png)
+
+**Allowing SMS access**
+
+Once you allow it, the app adds the payments already in your inbox.
+
+![Steps 5 to 8: allowing restricted settings, allowing SMS access, the monthly total by category, and the payments listed by day](docs/screenshots/2-allow-sms.png)
+
+**A new payment**
+
+It's added when the bank's SMS arrives, even if the app is closed. Tap it to change the category.
+
+![Steps 9 to 12: a bank SMS arrives, the payment appears in the app, its category is changed to Shopping, and the change is saved](docs/screenshots/3-new-payment.png)
+
+**Cash**
+
+Add an expense by hand, or delete a withdrawal you don't want counted.
+
+![Steps 13 to 16: adding an expense by hand, a cash withdrawal counted in the total, opening it, and the lower total after deleting it](docs/screenshots/4-cash.png)
+
+**Looking around**
+
+Tap a category to see only its payments, go back to earlier months, or switch to the dark theme.
+
+![Steps 17 to 20: only Food payments, the previous month, the theme menu, and the dark theme](docs/screenshots/5-browse.png)
 
 ## Install
 
@@ -41,7 +75,7 @@ Open the app and tap **Allow SMS access**. If Android refuses, the app shows the
 
 ## Build
 
-GitHub builds the APK on every push to `main` and publishes it as a release. This needs two repository secrets: `KEYSTORE_BASE64`, the signing key file encoded as base64, and `KEYSTORE_PROPERTIES`, the contents of `keystore.properties`.
+GitHub builds the APK on every push to `main` and publishes it as a release, unless only documentation changed. This needs two repository secrets: `KEYSTORE_BASE64`, the signing key file encoded as base64, and `KEYSTORE_PROPERTIES`, the contents of `keystore.properties`.
 
 To build it yourself, you need JDK 17 or later and the Android SDK.
 
