@@ -1,6 +1,7 @@
 package com.harshvani.expensetracker.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -8,21 +9,27 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.harshvani.expensetracker.ExpenseApp
+import com.harshvani.expensetracker.data.Backup
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
 import com.harshvani.expensetracker.sms.scanInbox
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
+
+/** Something to tell the user: how an export or import went, or that it's still running. */
+class Message(val text: String, val isResult: Boolean)
 
 class CategoryTotal(val category: Category, val amountPaise: Long)
 
@@ -47,9 +54,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null until the first read from the database completes. */
     val state: StateFlow<ExpensesState?> = month
-        .flatMapLatest { month ->
-            repository.observe(month.startMillis(), month.plusMonths(1).startMillis()).map { month to it }
-        }
+        .flatMapLatest { month -> expensesIn(month).map { month to it } }
         .combine(repository.hasExpenses) { (month, expenses), hasHistory -> ExpensesState(month, expenses, hasHistory) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -62,6 +67,11 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Number of expenses that scans have added since the user was last told. */
     var justAdded by mutableIntStateOf(0)
+
+    /** Null once the user has been told. */
+    var message by mutableStateOf<Message?>(null)
+
+    private fun expensesIn(month: YearMonth) = repository.observe(month.startMillis(), month.plusMonths(1).startMillis())
 
     fun changeMonth(by: Long) = showMonth(month.value.plusMonths(by))
 
@@ -100,4 +110,54 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun suggestCategory(name: String): Category = repository.suggestCategory(name)
+
+    fun export(file: Uri) = tell("Exporting…", ifFailed = "Couldn't save the file. Try a different folder.") {
+        val backup = repository.export()
+        withContext(Dispatchers.IO) {
+            // The "t" empties a file that is being replaced. Google Drive refuses "wt", others may refuse "rwt".
+            val output = listOf("wt", "rwt", "w").firstNotNullOfOrNull { mode ->
+                runCatching { resolver.openOutputStream(file, mode) }.getOrNull()
+            }
+            checkNotNull(output).use(backup::write)
+        }
+        val count = backup.expenses.count { !it.isDeleted }
+        "Exported ${countExpenses(count)}. The file includes your bank messages, so keep it private."
+    }
+
+    fun import(file: Uri) = tell(
+        "Importing…",
+        ifFailed = "Couldn't import that file. Choose one that was exported from Expense Tracker, and check that the app is up to date.",
+    ) {
+        val input = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(file) }.getOrNull() }
+            ?: return@tell "Couldn't open that file. If it's in the cloud, check your internet connection."
+        val backup = withContext(Dispatchers.IO) { input.use(Backup::read) }
+        val result = repository.import(backup)
+        // Without this, someone who comes back after a while would only see an empty month.
+        if (expensesIn(month.value).first().isEmpty()) {
+            backup.expenses.filterNot { it.isDeleted }.maxOfOrNull { it.time }?.let { showMonth(YearMonth.from(it.toLocalDate())) }
+        }
+        when {
+            result.alreadyHere == 0 -> "Added ${countExpenses(result.added)}."
+            result.added == 0 -> "Nothing to add. Everything in that file is already here."
+            else -> "Added ${countExpenses(result.added)}. Already here: ${result.alreadyHere}."
+        }
+    }
+
+    /** Does something with a file and keeps [message] up to date. */
+    private fun tell(running: String, ifFailed: String, action: suspend () -> String) {
+        viewModelScope.launch {
+            message = Message(running, isResult = false)
+            val result = try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Files can come from other apps, such as Google Drive, and those fail in all kinds of ways.
+                ifFailed
+            }
+            message = Message(result, isResult = true)
+        }
+    }
+
+    private val resolver get() = getApplication<Application>().contentResolver
 }

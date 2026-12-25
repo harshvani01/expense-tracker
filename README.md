@@ -10,8 +10,9 @@ An Android app that finds your payments in bank SMS and in notifications, saves 
 - If a category is wrong, tap the expense and change it. The app can remember your choice for that shop.
 - Credit card bills and investments are listed under Transfers but not counted as spending, because the purchases on the card are already there.
 - Cash withdrawals count as spending. If you also add what you bought with the cash, delete the withdrawal so it isn't counted twice.
+- You can export your expenses to a file and import them again on a new phone, or after reinstalling the app.
 - The app follows your phone's light or dark mode. To always use one of them, choose it in the settings.
-- Everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so your messages and notifications can't leave it.
+- Unless you export it, everything stays on the phone, in an SQLite database that other apps can't read. The app has no internet permission, so it can't send your messages and notifications anywhere.
 
 It understands Indian banks and payment apps, in rupees, and runs on Android 8 or later. To put it on your phone, skip to [Install](#install).
 
@@ -53,9 +54,15 @@ Show the month as a pie chart or as bars, and swipe between the summary and the 
 
 **Looking around**
 
-Tap the month to jump to another month or year. The gear opens the settings, where you turn SMS or notifications on or off and choose the theme.
+Tap the month to jump to another month or year. The gear opens the settings, where you turn SMS or notifications on or off, export or import your expenses and choose the theme.
 
-![Steps 21 to 24: choosing a month, choosing a year, the settings page with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/6-browse.png)
+![Steps 21 to 24: choosing a month, choosing a year, the settings page with the SMS and notification switches, export, import and the themes, and the dark theme](docs/screenshots/6-browse.png)
+
+**Changing phones**
+
+Export your expenses on the old phone and import the file on the new one. More under [Export and import](#export-and-import).
+
+![Steps 25 to 28: choosing where to save the exported file, the message afterwards, the import option on the first screen of the new phone, and all expenses back](docs/screenshots/7-export-import.png)
 
 ## Install
 
@@ -80,6 +87,17 @@ On Samsung phones, Auto Blocker can stop both ways. Turn it off under Settings >
 **Updating**
 
 Install the newer APK over the old one. Your expenses are kept. If Play Protect recommends a scan, you can skip it with More details > Install without scanning.
+
+## Export and import
+
+Uninstalling the app deletes your expenses. To keep them, or to take them to another phone:
+
+1. In the settings, tap **Export**. Save the file somewhere other than this phone, such as Google Drive.
+2. Install the app again, or on the new phone. On the first screen, tap **Used the app before? Import your expenses** and choose the file. You can also do this later, in the settings.
+
+This brings back every expense with its category, including the ones you added by hand. Payments that are already on the phone aren't added twice. They get the category they have in the file. Settings such as the theme are not included.
+
+The file isn't encrypted, and it includes the text of your bank messages. Keep it private.
 
 ## SMS access
 
@@ -142,6 +160,7 @@ Android only installs an update signed with the same key as the installed app, s
 | `payments/PaymentParser.kt` | Finds the amount, shop and account in a message or notification |
 | `payments/Categorizer.kt` | Keywords for each category |
 | `data/ExpenseRepository.kt` | Saves payments and recognises ones it already has |
+| `data/Backup.kt` | The format of exported files |
 | `ui/` | Screens |
 
 If a message or notification isn't recognised, add its text to `PaymentParserTest.kt` and adjust the patterns in `PaymentParser.kt` until the test passes. The app then picks up old messages it had skipped.
@@ -153,4 +172,5 @@ If a message or notification isn't recognised, add its text to `PaymentParserTes
 - RCS and WhatsApp messages are not read.
 - Notifications are read as they appear. Payments from before you turned them on are only found by SMS.
 - An SMS and a notification about the same payment are matched by amount and time. If they arrive more than 10 minutes apart, the payment can be listed twice. Delete one of them.
+- If you import an older file on the same phone, its expenses come back as they were. Any you added by hand and changed since are then listed twice.
 - Android 15 and later hide notifications that mention an OTP or PIN from other apps. If your bank's emails do, they can't be read.

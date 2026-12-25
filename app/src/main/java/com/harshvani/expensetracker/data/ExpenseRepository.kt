@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.minutes
 
+/** What an import led to: how many expenses it added, and how many were on this phone already. */
+class ImportResult(val added: Int, val alreadyHere: Int)
+
 class ExpenseRepository(private val database: ExpenseDatabase) {
 
     private val dao = database.dao()
@@ -78,16 +81,83 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
             ?.takeIf { it.isSpending }
             ?: Category.MISC
 
+    suspend fun export(): Backup = database.withTransaction {
+        Backup(dao.all(), dao.allRules(), dao.allSeen().associate { it.fingerprint to it.count })
+    }
+
+    /**
+     * Adds what was exported, on this phone or another one. If an expense is here already, the exported one replaces
+     * it, because the user may have changed its category or deleted it. Everything else stays.
+     */
+    suspend fun import(backup: Backup): ImportResult = database.withTransaction {
+        val listed = findListed(backup.expenses)
+        dao.updateAll(listed.map { (index, expense) -> backup.expenses[index].inPlaceOf(expense) })
+        dao.addAll(backup.expenses.filterIndexed { index, _ -> index !in listed })
+        dao.addRules(backup.rules)
+        val seen = dao.allSeen().associateBy { it.fingerprint }
+        dao.saveAllSeen(
+            backup.seen.map { (fingerprint, count) ->
+                // The other number is about the inbox of this phone, which may not have the same messages.
+                (seen[fingerprint] ?: SeenMessage(fingerprint)).let { it.copy(live = maxOf(it.live, count)) }
+            },
+        )
+        val visible = backup.expenses.indices.filterNot { backup.expenses[it].isDeleted }
+        val alreadyHere = visible.count { listed[it]?.isDeleted == false }
+        ImportResult(added = visible.size - alreadyHere, alreadyHere)
+    }
+
+    /**
+     * Finds the listed expense that each imported one is about, by its position. Those closest in time belong together,
+     * and each listed expense counts once, so two payments of the same amount stay two.
+     */
+    private suspend fun findListed(imported: List<Expense>): Map<Int, Expense> {
+        val byAmount = dao.all().groupBy { it.amountPaise }
+        val found = mutableMapOf<Int, Expense>()
+        val used = mutableSetOf<Long>()
+        imported
+            .flatMapIndexed { index, expense ->
+                byAmount[expense.amountPaise].orEmpty()
+                    .mapNotNull { listed -> expense.distanceTo(listed)?.let { Triple(index, listed, it) } }
+            }
+            .sortedBy { (_, _, distance) -> distance }
+            .forEach { (index, listed) -> if (index !in found && used.add(listed.id)) found[index] = listed }
+        return found
+    }
+
+    /** How far apart two expenses of the same amount are in time, or null if they can't be the same one. */
+    private fun Expense.distanceTo(other: Expense): Long? {
+        val distance = abs(time - other.time)
+        return when {
+            isManual || other.isManual ->
+                distance.takeIf { it == 0L && isManual && other.isManual && merchant.equals(other.merchant, ignoreCase = true) }
+            reference != null && other.reference != null -> 0L.takeIf { reference == other.reference }
+            else -> distance.takeIf { it <= MAX_DELAY && canBeSameAccount(account, other.account) }
+        }
+    }
+
+    /** Also keeps what only the [listed] expense knows, for example because just one of the phones got the SMS. */
+    private fun Expense.inPlaceOf(listed: Expense): Expense {
+        // Both can have the same text, but with different spacing.
+        val texts = "$message\n\n${listed.message}".split("\n\n").distinctBy { it.filterNot(Char::isWhitespace) }
+        return copy(
+            id = listed.id,
+            merchant = merchant ?: listed.merchant,
+            account = account ?: listed.account,
+            reference = reference ?: listed.reference,
+            message = if (isDeleted) "" else texts.joinToString("\n\n").trim(),
+            reportedBy = reportedBy + listed.reportedBy,
+        )
+    }
+
     /** Returns false if the payment was listed already. */
     private suspend fun add(report: PaymentReport): Boolean {
         val payment = report.payment
         val chosen = payment.merchant?.let { dao.categoryFor(it) }
         val category = chosen ?: Categorizer.categorize(payment, report.text)
         val listed = findListed(report)
-        val isUpdate = listed != null && report.reporter != PaymentReport.SMS && report.reporter in listed.reportedBy
-        dao.save(
-            when {
-                listed == null -> Expense(
+        if (listed == null) {
+            dao.save(
+                Expense(
                     amountPaise = payment.amountPaise,
                     merchant = payment.merchant,
                     category = category,
@@ -96,22 +166,32 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
                     reference = payment.reference,
                     message = report.text,
                     reportedBy = setOf(report.reporter),
-                )
-                listed.isDeleted -> listed.copy(reportedBy = listed.reportedBy + report.reporter)
-                else -> listed.copy(
+                ),
+            )
+            return true
+        }
+        // Deleted payments learn this too, so that they recognise the next report.
+        val updated = listed.copy(
+            account = listed.account ?: payment.account,
+            reference = listed.reference ?: payment.reference,
+            reportedBy = listed.reportedBy + report.reporter,
+        )
+        val isUpdate = report.reporter != PaymentReport.SMS && report.reporter in listed.reportedBy
+        dao.save(
+            if (listed.isDeleted) {
+                updated
+            } else {
+                updated.copy(
                     // A name says more than a UPI ID.
                     merchant = listOfNotNull(listed.merchant, payment.merchant)
                         .let { names -> names.find { '@' !in it } ?: names.firstOrNull() },
                     category = chosen ?: listed.category.takeIf { it != Category.MISC } ?: category,
                     time = minOf(listed.time, report.time),
-                    account = listed.account ?: payment.account,
-                    reference = listed.reference ?: payment.reference,
                     message = if (isUpdate) listed.message else "${listed.message}\n\n${report.text}",
-                    reportedBy = listed.reportedBy + report.reporter,
                 )
             },
         )
-        return listed == null
+        return false
     }
 
     /**
@@ -124,8 +204,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     private suspend fun findListed(report: PaymentReport): Expense? {
         val payment = report.payment
         payment.reference?.let { reference -> dao.findByReference(reference)?.let { return it } }
-        val delay = 10.minutes.inWholeMilliseconds
-        return dao.findByAmount(payment.amountPaise, report.sentAt - delay, report.time + delay)
+        return dao.findByAmount(payment.amountPaise, report.sentAt - MAX_DELAY, report.time + MAX_DELAY)
             .filter { it.canBe(report) }
             .minWithOrNull(
                 compareBy(
@@ -172,5 +251,10 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     private fun canBeSameShop(one: String?, other: String?): Boolean {
         val (a, b) = listOf(one, other).map { it.orEmpty().substringBefore('@').filter(Char::isLetterOrDigit).lowercase() }
         return a.startsWith(b) || b.startsWith(a)
+    }
+
+    private companion object {
+        /** How far apart two reports about the same payment can be, if they share nothing but the amount. */
+        val MAX_DELAY = 10.minutes.inWholeMilliseconds
     }
 }

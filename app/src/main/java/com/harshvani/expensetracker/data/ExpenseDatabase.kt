@@ -7,12 +7,15 @@ import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -68,8 +71,17 @@ interface ExpenseDao {
     @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE NOT isDeleted)")
     fun hasExpenses(): Flow<Boolean>
 
+    @Query("SELECT * FROM expenses ORDER BY id")
+    suspend fun all(): List<Expense>
+
     @Upsert
     suspend fun save(expense: Expense)
+
+    @Insert
+    suspend fun addAll(expenses: List<Expense>)
+
+    @Update
+    suspend fun updateAll(expenses: List<Expense>)
 
     @Delete
     suspend fun delete(expense: Expense)
@@ -86,8 +98,15 @@ interface ExpenseDao {
     @Query("SELECT category FROM expenses WHERE merchant = :merchant AND NOT isDeleted ORDER BY time DESC LIMIT 1")
     suspend fun lastCategoryFor(merchant: String): Category?
 
+    @Query("SELECT * FROM merchant_rules")
+    suspend fun allRules(): List<MerchantRule>
+
     @Upsert
     suspend fun saveRule(rule: MerchantRule)
+
+    /** Leaves shops alone that have a rule already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addRules(rules: List<MerchantRule>)
 
     @Query("UPDATE expenses SET category = :category WHERE id = :id")
     suspend fun setCategory(id: Long, category: Category)
@@ -103,6 +122,9 @@ interface ExpenseDao {
 
     @Upsert
     suspend fun saveSeen(seen: SeenMessage)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAllSeen(seen: List<SeenMessage>)
 }
 
 class SetConverter {

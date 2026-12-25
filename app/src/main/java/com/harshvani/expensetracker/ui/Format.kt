@@ -32,6 +32,8 @@ fun formatShare(part: Long, whole: Long): String {
     }
 }
 
+fun countExpenses(count: Int): String = if (count == 1) "1 expense" else "$count expenses"
+
 /** Reads a typed amount. Returns null unless it is above zero, with at most two decimals. */
 fun parseRupees(text: String): Long? =
     text.replace(",", "").trim()

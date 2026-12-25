@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,8 +58,14 @@ private enum class Page(val label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpensesScreen(viewModel: ExpensesViewModel, sms: SourceState, notifications: SourceState, onOpenSettings: () -> Unit) {
-    val snackbar = remember { SnackbarHostState() }
+fun ExpensesScreen(
+    viewModel: ExpensesViewModel,
+    snackbar: SnackbarHostState,
+    sms: SourceState,
+    notifications: SourceState,
+    onImport: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
         snapshotFlow { viewModel.justAdded }.filter { it > 0 }.collect { added ->
@@ -124,7 +129,7 @@ fun ExpensesScreen(viewModel: ExpensesViewModel, sms: SourceState, notifications
 
     val sources = listOf(sms, notifications)
     if (!state.hasHistory && sources.none { it.isActive } && sources.any { it.isOn }) {
-        Welcome(onAdd = { adding = true }) { sources.filter { it.isOn }.forEach { AccessCard(it) } }
+        Welcome(snackbar, onAdd = { adding = true }, onImport) { sources.filter { it.isOn }.forEach { AccessCard(it) } }
         return
     }
 
@@ -208,9 +213,10 @@ fun ExpensesScreen(viewModel: ExpensesViewModel, sms: SourceState, notifications
         }
     }
 }
+
 @Composable
-private fun Welcome(onAdd: () -> Unit, choices: @Composable () -> Unit) {
-    Scaffold { padding ->
+private fun Welcome(snackbar: SnackbarHostState, onAdd: () -> Unit, onImport: () -> Unit, choices: @Composable () -> Unit) {
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -220,7 +226,10 @@ private fun Welcome(onAdd: () -> Unit, choices: @Composable () -> Unit) {
                 Text("Choose one or both. You can change this later in the settings.")
             }
             choices()
-            TextButton(onAdd) { Text("Or add expenses by hand") }
+            Column {
+                TextButton(onAdd) { Text("Or add expenses by hand") }
+                TextButton(onImport) { Text("Used the app before? Import your expenses") }
+            }
         }
     }
 }

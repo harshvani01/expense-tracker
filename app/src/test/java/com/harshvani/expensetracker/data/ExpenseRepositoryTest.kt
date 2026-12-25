@@ -10,23 +10,29 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class ExpenseRepositoryTest {
 
-    private val database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ExpenseDatabase::class.java)
-        .allowMainThreadQueries()
-        .build()
+    private val databases = mutableListOf<ExpenseDatabase>()
+    private val database = newDatabase()
     private val repository = ExpenseRepository(database)
 
+    private fun newDatabase() = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ExpenseDatabase::class.java)
+        .allowMainThreadQueries()
+        .build()
+        .also(databases::add)
+
     @After
-    fun close() = database.close()
+    fun close() = databases.forEach { it.close() }
 
     private fun sms(body: String, time: Long = NOON, sentAt: Long = time) =
         checkNotNull(PaymentSms.from("VM-MYBANK-S", body, time, sentAt)) { body }
@@ -41,7 +47,13 @@ class ExpenseRepositoryTest {
     private fun <T> List<T>.permutations(): List<List<T>> =
         if (isEmpty()) listOf(emptyList()) else flatMap { first -> (this - first).permutations().map { listOf(first) + it } }
 
-    private fun expenses() = runBlocking { repository.observe(0, Long.MAX_VALUE).first() }
+    private fun expenses(repository: ExpenseRepository = this.repository) =
+        runBlocking { repository.observe(0, Long.MAX_VALUE).first() }
+
+    private suspend fun exportedFile() = ByteArrayOutputStream().also { repository.export().write(it) }.toByteArray()
+
+    private suspend fun ExpenseRepository.import(file: ByteArray) =
+        import(Backup.read(file.inputStream())).let { it.added to it.alreadyHere }
 
     @Test
     fun `a message seen on arrival and in the inbox is one expense`() = runBlocking {
@@ -230,7 +242,7 @@ class ExpenseRepositoryTest {
         receive(notification("You paid ₹250 to Swiggy"))
         val deleted = expenses().single()
         repository.delete(deleted)
-        receive(sms(UPI, NOON + 5_000))
+        receive(sms(BARE, NOON + 3_000), sms(UPI, NOON + 5_000))
         assertEquals(0, repository.addMissedFrom(listOf(sms(UPI, NOON + 5_000))))
         assertEquals(emptyList<Expense>(), expenses())
         assertEquals(false, repository.hasExpenses.first())
@@ -274,6 +286,83 @@ class ExpenseRepositoryTest {
         repository.onNotification(notification("You paid ₹250 to Swiggy", NOON + 5_000))
         assertEquals(2, repository.observe(0, Long.MAX_VALUE).first().size)
         upgraded.close()
+    }
+
+    @Test
+    fun `everything comes back on a new phone, whether the file or the inbox is read first`() = runBlocking {
+        fun inbox(delay: Long) = listOf(
+            sms(CARD, NOON + 60_000 + delay),
+            sms(CARD, NOON + 120_000 + delay),
+            sms(UPI, NOON + 180_000 + delay),
+            sms(BARE.replace("250.00", "99.00"), NOON + 240_000 + delay),
+        )
+        repository.addMissedFrom(inbox(delay = 0))
+        receive(notification("You paid ₹20 to Ramesh", NOON + 300_000))
+        repeat(2) { repository.save(byHand(50_00, "Auto")) }
+        repository.setCategory(expenses().first { it.merchant == "NEW SHOP" }, Category.HEALTH, forWholeMerchant = true)
+        repository.setCategory(expenses().first { it.merchant == "SWIGGY" }, Category.ENTERTAINMENT, forWholeMerchant = false)
+        repository.delete(expenses().first { it.amountPaise == 99_00L })
+        val file = exportedFile()
+
+        for (fileFirst in listOf(true, false)) {
+            val newPhone = ExpenseRepository(newDatabase())
+            if (fileFirst) assertEquals(6 to 0, newPhone.import(file))
+            // The message app of the new phone has slightly different times.
+            newPhone.addMissedFrom(inbox(delay = 2_000))
+            if (!fileFirst) assertEquals(3 to 3, newPhone.import(file))
+            assertEquals(0 to 6, newPhone.import(file))
+            assertEquals(expenses().map { it.copy(id = 0) }, expenses(newPhone).map { it.copy(id = 0) })
+
+            newPhone.onSmsReceived(sms(CARD.replace("40", "70"), NOON + 86_400_000))
+            assertEquals(Category.HEALTH, expenses(newPhone).first().category)
+        }
+    }
+
+    @Test
+    fun `an import changes nothing that isn't in the file`() = runBlocking {
+        receive(sms(UPI))
+        val file = exportedFile()
+        repository.save(byHand(50_00, "Auto"))
+        receive(sms(CARD, NOON + 3_600_000))
+        repository.setCategory(expenses().first(), Category.HEALTH, forWholeMerchant = true)
+        val before = expenses()
+        assertEquals(0 to 1, repository.import(file))
+        assertEquals(before, expenses())
+    }
+
+    @Test
+    fun `an exported notification and an SMS on the new phone about the same payment are one expense`() = runBlocking {
+        receive(notification("You paid ₹250 to Swiggy"))
+        repository.setCategory(expenses().single(), Category.ENTERTAINMENT, forWholeMerchant = false)
+        val file = exportedFile()
+        val newPhone = ExpenseRepository(newDatabase())
+        newPhone.addMissedFrom(listOf(sms(UPI, NOON + 5_000)))
+        repeat(2) { newPhone.import(file) }
+        val expense = expenses(newPhone).single()
+        assertEquals(Category.ENTERTAINMENT to "612345678901", expense.category to expense.reference)
+        assertEquals("Google Pay\nYou paid ₹250 to Swiggy\n\n$UPI", expense.message)
+    }
+
+    @Test
+    fun `payments with identical messages stay separate in an import`() = runBlocking {
+        repository.addMissedFrom(listOf(sms(CARD), sms(CARD, NOON + 60_000)))
+        val newPhone = ExpenseRepository(newDatabase())
+        // The inbox of the new phone has only one of them.
+        newPhone.addMissedFrom(listOf(sms(CARD, NOON + 60_000)))
+        assertEquals(1 to 1, newPhone.import(exportedFile()))
+        newPhone.onSmsReceived(sms(CARD, NOON + 3_600_000))
+        assertEquals(3, expenses(newPhone).size)
+    }
+
+    @Test
+    fun `only complete files from this version of the app or an older one can be imported`() = runBlocking {
+        receive(sms(UPI))
+        val file = exportedFile().decodeToString()
+        val wrong = listOf(
+            "", "a photo", "[]", "{}", """{"app": "another", "version": 1}""",
+            file.replace("\"version\": 1", "\"version\": 2"), file.replace("FOOD", "PETS"), file.dropLast(5),
+        )
+        for (text in wrong) assertThrows(text, Exception::class.java) { Backup.read(text.byteInputStream()) }
     }
 
     private fun byHand(amountPaise: Long, name: String, category: Category = Category.MISC) = Expense(
