@@ -6,6 +6,7 @@ An Android app that finds your payments in bank SMS and in notifications, saves 
 - A payment that is reported more than once, for example by SMS and by Google Pay, is added once.
 - Payments are added as they happen, even if the app is closed. Turning on SMS also adds older payments from your inbox.
 - You can add other expenses by hand, such as things you paid for in cash. The app suggests a category from what you type.
+- The summary shows how much each category cost and its share of the month, as a pie chart or as bars. Swipe left for the transactions.
 - If a category is wrong, tap the expense and change it. The app can remember your choice for that shop.
 - Credit card bills and investments are listed under Transfers but not counted as spending, because the purchases on the card are already there.
 - Cash withdrawals count as spending. If you also add what you bought with the cash, delete the withdrawal so it isn't counted twice.
@@ -44,11 +45,17 @@ Add an expense by hand, or delete a withdrawal you don't want counted.
 
 ![Steps 13 to 16: adding an expense by hand, a cash withdrawal counted in the total, opening it, and the lower total after deleting it](docs/screenshots/4-cash.png)
 
+**Where the money went**
+
+Show the month as a pie chart or as bars, and swipe between the summary and the transactions. Tap a category to see only its transactions. In the pie chart, small slices have their emoji on the side. You can tap those too.
+
+![Steps 17 to 20: the pie chart with amounts and percentages, the same as bars, the transactions by day, and only Food transactions](docs/screenshots/5-summary.png)
+
 **Looking around**
 
-Tap a category to see only its payments. Tap the month to jump to another month or year. The gear opens the settings, where you turn SMS or notifications on or off and choose the theme.
+Tap the month to jump to another month or year. The gear opens the settings, where you turn SMS or notifications on or off and choose the theme.
 
-![Steps 17 to 20: only Food payments, choosing a month, the settings page with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/5-browse.png)
+![Steps 21 to 24: choosing a month, choosing a year, the settings page with the SMS and notification switches and the themes, and the dark theme](docs/screenshots/6-browse.png)
 
 ## Install
 

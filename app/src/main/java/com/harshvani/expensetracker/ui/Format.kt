@@ -8,6 +8,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val INDIA = Locale.forLanguageTag("en-IN")
 private val WITH_PAISE = NumberFormat.getCurrencyInstance(INDIA)
@@ -20,6 +21,16 @@ private val AMOUNT = Regex("""\d{1,9}(\.\d{0,2})?""")
 
 fun formatRupees(paise: Long): String =
     (if (paise % 100 == 0L) WHOLE_RUPEES else WITH_PAISE).format(BigDecimal.valueOf(paise, 2))
+
+/** The percentage that [part] is of [whole]. Says "0%" and "100%" only when that is exactly right. */
+fun formatShare(part: Long, whole: Long): String {
+    val percent = (part * 100.0 / whole).roundToInt()
+    return when {
+        percent == 0 && part > 0 -> "<1%"
+        percent == 100 && part < whole -> ">99%"
+        else -> "$percent%"
+    }
+}
 
 /** Reads a typed amount. Returns null unless it is above zero, with at most two decimals. */
 fun parseRupees(text: String): Long? =

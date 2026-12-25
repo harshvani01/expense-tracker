@@ -1,5 +1,7 @@
 package com.harshvani.expensetracker.data
 
+import android.os.Build
+
 enum class Category(
     val label: String,
     val emoji: String,
@@ -12,7 +14,8 @@ enum class Category(
     ENTERTAINMENT("Entertainment", "🎬"),
     TRANSPORT("Transport", "🚕"),
     TRAVEL("Travel", "✈️"),
-    BILLS("Bills", "🧾"),
+    // Android 8 doesn't have the receipt.
+    BILLS("Bills", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) "🧾" else "📄"),
     HEALTH("Health", "💊"),
     CASH("Cash withdrawal", "🏧"),
     TRANSFERS("Transfers", "🔁", isSpending = false),
