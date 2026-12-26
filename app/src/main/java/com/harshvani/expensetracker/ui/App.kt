@@ -24,7 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-enum class Screen { EXPENSES, SETTINGS, CATEGORIES }
+enum class Screen { EXPENSES, SEARCH, SETTINGS, CATEGORIES, BUDGETS }
 
 @Composable
 fun App(viewModel: ExpensesViewModel = viewModel()) {
@@ -66,10 +66,13 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
 
     // The page that is showing and those it was opened from.
     var open by rememberSaveable { mutableStateOf(listOf(Screen.EXPENSES)) }
-    val goTo = { screen: Screen -> open = open + screen }
-    val goBack = { open = open.dropLast(1) }
-    // Remembers things like the scroll position of the pages that aren't showing.
+    // Remembers things like the scroll position of the pages that something else was opened from.
     val pages = rememberSaveableStateHolder()
+    val goTo = { screen: Screen -> open = open + screen }
+    val goBack = {
+        pages.removeState(open.last())
+        open = open.dropLast(1)
+    }
     AnimatedContent(
         targetState = open,
         transitionSpec = {
@@ -89,8 +92,9 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
                     sms = sms,
                     notifications = notifications,
                     onImport = import,
-                    onOpenSettings = { goTo(Screen.SETTINGS) },
+                    onOpen = goTo,
                 )
+                Screen.SEARCH -> SearchPage(viewModel, state?.categories.orEmpty(), snackbar, goBack)
                 Screen.SETTINGS -> SettingsScreen(
                     sources = listOf(sms, notifications),
                     snackbar = snackbar,
@@ -100,6 +104,7 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
                     onBack = goBack,
                 )
                 Screen.CATEGORIES -> CategoriesPage(viewModel, state?.categories.orEmpty(), snackbar, goBack)
+                Screen.BUDGETS -> state?.let { BudgetsPage(viewModel, it, snackbar, goBack) }
             }
         }
     }

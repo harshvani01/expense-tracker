@@ -7,8 +7,12 @@ import com.harshvani.expensetracker.payments.Categorizer
 import com.harshvani.expensetracker.payments.Payment
 import com.harshvani.expensetracker.payments.PaymentReport
 import com.harshvani.expensetracker.sms.PaymentSms
+import com.harshvani.expensetracker.startMillis
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.minutes
 
@@ -24,28 +28,51 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     /** The app's own categories and those that the user made. */
     val categories: Flow<List<Category>> = dao.ownCategories().map(Category::allWith)
 
+    val budgets: Flow<List<Budget>> = dao.observeBudgets()
+
     fun observe(from: Long, to: Long): Flow<List<Expense>> = dao.observe(from, to)
 
-    /** Records a payment the moment its message arrives. */
-    suspend fun onSmsReceived(sms: PaymentSms) {
-        database.withTransaction {
-            val before = dao.seen(sms.fingerprint) ?: SeenMessage(sms.fingerprint)
-            val after = before.copy(live = before.live + 1)
-            dao.saveSeen(after)
-            if (after.count > before.count) add(sms)
+    /** Finds expenses by name, category or reference, or by amount if [paise] is given. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun search(text: String, paise: Long?): Flow<List<Expense>> = categories.flatMapLatest { all ->
+        val pattern = "%${text.replace(Regex("""[\\%_]"""), """\\$0""")}%"
+        dao.search(pattern, all.filter { it.label.contains(text, ignoreCase = true) }, paise)
+    }
+
+    fun observeSpending(from: Long, to: Long): Flow<List<Spending>> = dao.observeSpending(from, to)
+
+    /** Records a payment the moment its message arrives. Returns the budgets that it took past a warning. */
+    suspend fun onSmsReceived(sms: PaymentSms): List<BudgetUse> = warningsOf {
+        val before = dao.seen(sms.fingerprint) ?: SeenMessage(sms.fingerprint)
+        val after = before.copy(live = before.live + 1)
+        dao.saveSeen(after)
+        if (after.count > before.count) add(sms)
+    }
+
+    /** Records a payment that an app showed a notification about. Returns the budgets that it took past a warning. */
+    suspend fun onNotification(notification: PaymentNotification): List<BudgetUse> = warningsOf {
+        // Android hands over all notifications that are still showing again each time it restarts the app.
+        if (dao.seen(notification.fingerprint) == null) {
+            dao.saveSeen(SeenMessage(notification.fingerprint, live = 1))
+            add(notification)
         }
     }
 
-    /** Records a payment that an app showed a notification about. */
-    suspend fun onNotification(notification: PaymentNotification) {
-        database.withTransaction {
-            // Android hands over all notifications that are still showing again each time it restarts the app.
-            if (dao.seen(notification.fingerprint) == null) {
-                dao.saveSeen(SeenMessage(notification.fingerprint, live = 1))
-                add(notification)
-            }
-        }
+    private suspend fun warningsOf(record: suspend () -> Unit): List<BudgetUse> = database.withTransaction {
+        val before = budgetsThisMonth().associateBy { it.category }
+        record()
+        budgetsThisMonth().filter { it.warning > (before[it.category]?.warning ?: 0) }
     }
+
+    private suspend fun budgetsThisMonth(): List<BudgetUse> {
+        val budgets = dao.allBudgets().ifEmpty { return emptyList() }
+        val spent = dao.spendingSince(YearMonth.now().startMillis()).groupBy({ it.category }, { it.amountPaise })
+        return BudgetUse.of(budgets, spent.mapValues { it.value.sum() })
+    }
+
+    /** A budget of null means no limit. */
+    suspend fun setBudget(category: Category, amountPaise: Long?) =
+        if (amountPaise == null) dao.deleteBudget(category) else dao.saveBudget(Budget(category, amountPaise))
 
     /**
      * Adds payments that were missed on arrival, for example because the phone's battery saver
@@ -96,6 +123,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         dao.replaceCategory(old, new)
         dao.replaceInExpenses(old, new)
         dao.replaceInRules(old, new)
+        dao.replaceInBudgets(old, new)
     }
 
     /** Deletes a category that the user made. Its expenses move to Misc. */
@@ -103,6 +131,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         dao.deleteCategory(category)
         dao.replaceInExpenses(category, Category.MISC)
         dao.replaceInRules(category, Category.MISC)
+        dao.deleteBudget(category)
     }
 
     suspend fun export(): Backup = database.withTransaction {
@@ -111,6 +140,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
             rules = dao.allRules(),
             seen = dao.allSeen().associate { it.fingerprint to it.count },
             categories = dao.allOwnCategories().map { it.category },
+            budgets = dao.allBudgets(),
         )
     }
 
@@ -124,6 +154,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         dao.addAll(backup.expenses.filterIndexed { index, _ -> index !in listed })
         dao.addRules(backup.rules)
         dao.addCategories(backup.categories.map(::OwnCategory))
+        dao.addBudgets(backup.budgets)
         val seen = dao.allSeen().associateBy { it.fingerprint }
         dao.saveAllSeen(
             backup.seen.map { (fingerprint, count) ->

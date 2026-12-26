@@ -13,6 +13,7 @@ class Backup(
     val seen: Map<String, Int>,
     /** The categories that the user made. */
     val categories: List<Category>,
+    val budgets: List<Budget>,
 ) {
     fun write(output: OutputStream) {
         JsonWriter(output.bufferedWriter()).use { json ->
@@ -32,6 +33,9 @@ class Backup(
             json.name("categories").beginArray()
             categories.forEach { json.value(it.stored) }
             json.endArray()
+            json.name("budgets").beginObject()
+            budgets.forEach { json.name(it.category.stored).value(it.amountPaise) }
+            json.endObject()
             json.name("seenMessages").beginObject()
             seen.forEach { (fingerprint, count) -> json.name(fingerprint).value(count) }
             json.endObject()
@@ -74,6 +78,7 @@ class Backup(
             val names = mutableMapOf<String, String>()
             val seen = mutableMapOf<String, Int>()
             val categories = mutableListOf<Category>()
+            val budgets = mutableListOf<Budget>()
             while (json.hasNext()) {
                 when (json.nextName()) {
                     "expenses" -> json.readArray { expenses += json.readExpense() }
@@ -81,11 +86,12 @@ class Backup(
                     "shopNames" -> json.readObject { names[it] = json.nextString() }
                     "seenMessages" -> json.readObject { seen[it] = json.nextInt() }
                     "categories" -> json.readArray { categories += Category.fromStored(json.nextString()) }
+                    "budgets" -> json.readObject { budgets += Budget(Category.fromStored(it), json.nextLong()) }
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            Backup(expenses, rules.map { it.copy(name = names[it.merchant]) }, seen, categories)
+            Backup(expenses, rules.map { it.copy(name = names[it.merchant]) }, seen, categories, budgets)
         }
 
         private fun JsonReader.readExpense(): Expense {

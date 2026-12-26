@@ -160,7 +160,9 @@ class ExpenseRepositoryTest {
         repository.addCategory(pets)
         repository.onSmsReceived(sms(CARD))
         setCategory(expenses().single(), pets, forWholeMerchant = true)
+        repository.setBudget(pets, 500_00)
         repository.changeCategory(pets, animals)
+        assertEquals(listOf(Budget(animals, 500_00)), repository.budgets.first())
         repository.onSmsReceived(sms(CARD.replace("40", "55"), NOON + 60_000))
         assertEquals(listOf(animals, animals), expenses().map { it.category })
         assertEquals(listOf(animals), repository.categories.first().filter { it.isOwn })
@@ -169,6 +171,39 @@ class ExpenseRepositoryTest {
         repository.onSmsReceived(sms(CARD.replace("40", "70"), NOON + 120_000))
         assertEquals(List(3) { Category.MISC }, expenses().map { it.category })
         assertEquals(emptyList<Category>(), repository.categories.first().filter { it.isOwn })
+        assertEquals(emptyList<Budget>(), repository.budgets.first())
+    }
+
+    @Test
+    fun `search looks at names, categories, references and amounts`() = runBlocking {
+        receive(sms(UPI), sms(CARD, NOON + 60_000))
+        repository.save(byHand(55_00, "100% juice", Category.FOOD))
+        repository.change(expenses().first { it.merchant == "NEW SHOP" }.withAmount(20_00).copy(name = "Milk"), forWholeMerchant = false)
+        suspend fun found(text: String, paise: Long? = null) = repository.search(text, paise).first().map { it.merchant }
+        assertEquals(listOf("SWIGGY"), found("swig"))
+        assertEquals(listOf("NEW SHOP"), found("milk"))
+        assertEquals(listOf("100% juice", "SWIGGY"), found("food"))
+        assertEquals(listOf("SWIGGY"), found("612345678901"))
+        assertEquals(listOf("100% juice"), found("0%"))
+        assertEquals(emptyList<String>(), found("_"))
+        assertEquals(listOf("NEW SHOP"), found("20", 20_00))
+        assertEquals(listOf("NEW SHOP"), found("40", 40_00))
+        repository.delete(expenses().first { it.merchant == "SWIGGY" })
+        assertEquals(emptyList<String>(), found("swig"))
+    }
+
+    @Test
+    fun `a payment that uses up a budget is reported once`() = runBlocking {
+        repository.setBudget(Category.FOOD, 300_00)
+        repository.setBudget(Category.TOTAL, 1_000_00)
+        val now = System.currentTimeMillis()
+        fun warnings(uses: List<BudgetUse>) = uses.map { it.category to it.warning }
+        // Last month's payments and those of other categories don't count.
+        repository.onSmsReceived(sms(UPI.replace("612345678901", "612345678900"), now - 40 * 86_400_000L))
+        assertEquals(emptyList<Any>(), warnings(repository.onSmsReceived(sms(CARD, now - 60_000))))
+        assertEquals(listOf(Category.FOOD to 80), warnings(repository.onNotification(notification("You paid ₹250 to Swiggy", now - 5_000))))
+        assertEquals(emptyList<Any>(), warnings(repository.onSmsReceived(sms(UPI, now))))
+        assertEquals(listOf(Category.FOOD to 100), warnings(repository.onSmsReceived(sms(CARD.replace("40.00", "50.00").replace("NEW SHOP", "ZOMATO"), now))))
     }
 
     @Test
@@ -342,6 +377,7 @@ class ExpenseRepositoryTest {
         repeat(2) { repository.save(byHand(50_00, "Auto")) }
         val kids = Category("Kids", "👶")
         repository.addCategory(kids)
+        repository.setBudget(kids, 500_00)
         repository.change(expenses().first { it.merchant == "NEW SHOP" }.copy(name = "School", category = kids), forWholeMerchant = true)
         repository.change(expenses().first { it.merchant == "SWIGGY" }.withAmount(120_00), forWholeMerchant = false)
         repository.delete(expenses().first { it.amountPaise == 99_00L })
@@ -359,6 +395,7 @@ class ExpenseRepositoryTest {
             newPhone.onSmsReceived(sms(CARD.replace("40", "70"), NOON + 86_400_000))
             assertEquals(kids to "School", expenses(newPhone).first().run { category to name })
             assertEquals(repository.categories.first(), newPhone.categories.first())
+            assertEquals(listOf(Budget(kids, 500_00)), newPhone.budgets.first())
         }
     }
 

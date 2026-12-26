@@ -3,17 +3,16 @@ package com.harshvani.expensetracker.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,7 +61,7 @@ fun ExpensesScreen(
     sms: SourceState,
     notifications: SourceState,
     onImport: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpen: (Screen) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(viewModel) {
@@ -141,9 +140,8 @@ fun ExpensesScreen(
                             onOpenPicker = { pickingMonth = true },
                         )
                     },
-                    // As wide as the button on the other side, which puts the month in the middle of the screen.
-                    navigationIcon = { Spacer(Modifier.size(48.dp)) },
-                    actions = { IconButton(onOpenSettings) { Icon(Icons.Filled.Settings, "Settings") } },
+                    navigationIcon = { IconButton({ onOpen(Screen.SEARCH) }) { Icon(Icons.Filled.Search, "Search") } },
+                    actions = { IconButton({ onOpen(Screen.SETTINGS) }) { Icon(Icons.Filled.Settings, "Settings") } },
                 )
                 PrimaryTabRow(pager.currentPage) {
                     Page.entries.forEach { page ->
@@ -182,6 +180,8 @@ fun ExpensesScreen(
                                 filter = it
                                 show(Page.TRANSACTIONS)
                             },
+                            onPickMonth = viewModel::showMonth,
+                            onOpenBudgets = { onOpen(Screen.BUDGETS) },
                             // One at a time, so that the summary stays in view.
                             header = { sources.find { it.needsAccess }?.let { AccessCard(it, onSkip = { it.turn(false) }) } },
                             empty = empty,

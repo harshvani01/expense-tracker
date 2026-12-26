@@ -49,6 +49,7 @@ fun SettingsScreen(
         }
         SectionTitle("Your spending")
         Row("Categories", "Add your own, or change them") { onOpen(Screen.CATEGORIES) }
+        Row("Budgets", "Limits for the month, and alerts") { onOpen(Screen.BUDGETS) }
         SectionTitle("Your data")
         Row("Export", "Save your expenses to a file before you change phones or uninstall the app", onExport)
         Row("Import", "Bring back the expenses from an exported file", onImport)

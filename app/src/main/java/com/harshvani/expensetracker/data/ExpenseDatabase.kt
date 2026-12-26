@@ -59,6 +59,9 @@ data class MerchantRule(
     @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String? = null,
 )
 
+/** The part of an expense that totals need. */
+class Spending(val time: Long, val amountPaise: Long, val category: Category)
+
 /** A category that the user made. */
 @Entity(tableName = "categories")
 data class OwnCategory(@PrimaryKey val category: Category)
@@ -83,6 +86,13 @@ data class SeenMessage(
 interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE time >= :from AND time < :to AND NOT isDeleted ORDER BY time DESC, id DESC")
     fun observe(from: Long, to: Long): Flow<List<Expense>>
+
+    @Query(
+        "SELECT * FROM expenses WHERE NOT isDeleted AND (merchant LIKE :pattern ESCAPE '\\' OR name LIKE :pattern ESCAPE '\\' " +
+            "OR reference LIKE :pattern ESCAPE '\\' OR category IN (:categories) OR amountPaise = :paise OR reportedPaise = :paise) " +
+            "ORDER BY time DESC, id DESC",
+    )
+    fun search(pattern: String, categories: List<Category>, paise: Long?): Flow<List<Expense>>
 
     @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE NOT isDeleted)")
     fun hasExpenses(): Flow<Boolean>
@@ -154,6 +164,31 @@ interface ExpenseDao {
     @Query("UPDATE merchant_rules SET category = :new WHERE category = :old")
     suspend fun replaceInRules(old: Category, new: Category)
 
+    @Query("UPDATE OR REPLACE budgets SET category = :new WHERE category = :old")
+    suspend fun replaceInBudgets(old: Category, new: Category)
+
+    @Query("SELECT * FROM budgets")
+    fun observeBudgets(): Flow<List<Budget>>
+
+    @Query("SELECT * FROM budgets")
+    suspend fun allBudgets(): List<Budget>
+
+    @Upsert
+    suspend fun saveBudget(budget: Budget)
+
+    /** Leaves budgets alone that are set already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addBudgets(budgets: List<Budget>)
+
+    @Query("DELETE FROM budgets WHERE category = :category")
+    suspend fun deleteBudget(category: Category)
+
+    @Query("SELECT time, amountPaise, category FROM expenses WHERE time >= :from AND time < :to AND NOT isDeleted")
+    fun observeSpending(from: Long, to: Long): Flow<List<Spending>>
+
+    @Query("SELECT time, amountPaise, category FROM expenses WHERE time >= :from AND NOT isDeleted")
+    suspend fun spendingSince(from: Long): List<Spending>
+
     @Query("SELECT * FROM seen_sms WHERE fingerprint = :fingerprint")
     suspend fun seen(fingerprint: String): SeenMessage?
 
@@ -182,7 +217,7 @@ class Converters {
 }
 
 @Database(
-    entities = [Expense::class, MerchantRule::class, SeenMessage::class, OwnCategory::class],
+    entities = [Expense::class, MerchantRule::class, SeenMessage::class, OwnCategory::class, Budget::class],
     version = 3,
     autoMigrations = [AutoMigration(from = 2, to = 3)],
 )

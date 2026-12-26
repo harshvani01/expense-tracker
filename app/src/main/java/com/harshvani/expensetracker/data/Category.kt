@@ -33,8 +33,11 @@ data class Category(
         val TRANSFERS = Category("Transfers", "🔁", "TRANSFERS", isSpending = false)
         val MISC = Category("Misc", "📦", "MISC")
 
+        /** Stands for all spending in budgets. Expenses can't have it. */
+        val TOTAL = Category("All spending", "💰", "TOTAL")
+
         private val STANDARD = listOf(FOOD, GROCERIES, SHOPPING, ENTERTAINMENT, TRANSPORT, TRAVEL, BILLS, HEALTH, CASH, TRANSFERS, MISC)
-        private val BY_KEY = STANDARD.associateBy { it.key }
+        private val BY_KEY = (STANDARD + TOTAL).associateBy { it.key }
 
         /** All categories in the order they are offered. Misc comes last, for when nothing else fits. */
         fun allWith(own: List<Category>): List<Category> = STANDARD - MISC + own + MISC

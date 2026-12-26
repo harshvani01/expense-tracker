@@ -10,9 +10,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.harshvani.expensetracker.ExpenseApp
 import com.harshvani.expensetracker.data.Backup
+import com.harshvani.expensetracker.data.Budget
+import com.harshvani.expensetracker.data.BudgetUse
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
 import com.harshvani.expensetracker.sms.scanInbox
+import com.harshvani.expensetracker.startMillis
+import com.harshvani.expensetracker.toLocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,10 +26,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** Something to tell the user. [isOver] is false while the app is still working on it. */
@@ -40,12 +45,16 @@ class ExpensesState(
     val hasHistory: Boolean,
     /** Everything the user can choose from. */
     val categories: List<Category>,
+    budgets: List<Budget>,
+    val trend: Trend,
 ) {
     val spentPaise: Long = expenses.filter { it.category.isSpending }.sumOf { it.amountPaise }
 
     val byCategory: List<CategoryTotal> = expenses.groupBy { it.category }
         .map { (category, items) -> CategoryTotal(category, items.sumOf { it.amountPaise }) }
         .sortedWith(compareByDescending<CategoryTotal> { it.category.isSpending }.thenByDescending { it.amountPaise })
+
+    val budgets: List<BudgetUse> = BudgetUse.of(budgets, byCategory.associate { it.category to it.amountPaise })
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,12 +65,27 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null until the first read from the database completes. */
     val state: StateFlow<ExpensesState?> = month
-        .flatMapLatest { month -> expensesIn(month).map { month to it } }
-        .let { shown ->
-            combine(shown, repository.hasExpenses, repository.categories) { (month, expenses), hasHistory, categories ->
-                ExpensesState(month, expenses, hasHistory, categories)
+        .flatMapLatest { month ->
+            val today = LocalDate.now()
+            val year = Trend.twelveMonths(month, today)
+            combine(
+                expensesIn(month),
+                repository.hasExpenses,
+                repository.categories,
+                repository.budgets,
+                // Starts a month earlier, which the first of the twelve is compared to.
+                repository.observeSpending(year.first().minusMonths(1).startMillis(), year.last().plusMonths(1).startMillis()),
+            ) { expenses, hasHistory, categories, budgets, spending ->
+                ExpensesState(month, expenses, hasHistory, categories, budgets, Trend(month, spending, today))
             }
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val searchText = MutableStateFlow("")
+
+    /** The expenses of all months that match the last [search], or null if there is nothing to search for. */
+    val found: StateFlow<List<Expense>?> = searchText
+        .flatMapLatest { if (it.isBlank()) flowOf(null) else repository.search(it.trim(), parseRupees(it)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var isScanning by mutableStateOf(false)
@@ -78,6 +102,10 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     var message by mutableStateOf<Message?>(null)
 
     private fun expensesIn(month: YearMonth) = repository.observe(month.startMillis(), month.plusMonths(1).startMillis())
+
+    fun search(text: String) {
+        searchText.value = text
+    }
 
     fun changeMonth(by: Long) = showMonth(month.value.plusMonths(by))
 
@@ -114,6 +142,11 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteCategory(category: Category) {
         viewModelScope.launch { repository.deleteCategory(category) }
+    }
+
+    /** An amount of null means no limit. */
+    fun setBudget(category: Category, amountPaise: Long?) {
+        viewModelScope.launch { repository.setBudget(category, amountPaise) }
     }
 
     /** Saves an expense and shows the month it belongs to. */

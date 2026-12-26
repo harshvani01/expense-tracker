@@ -2,11 +2,10 @@ package com.harshvani.expensetracker.ui
 
 import java.math.BigDecimal
 import java.text.NumberFormat
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -21,6 +20,13 @@ private val AMOUNT = Regex("""\d{1,9}(\.\d{0,2})?""")
 
 fun formatRupees(paise: Long): String =
     (if (paise % 100 == 0L) WHOLE_RUPEES else WITH_PAISE).format(BigDecimal.valueOf(paise, 2))
+
+/** A difference between two amounts, with its sign. */
+fun formatChange(paise: Long): String = when {
+    paise > 0 -> "+${formatRupees(paise)}"
+    paise < 0 -> "−${formatRupees(-paise)}"
+    else -> "same"
+}
 
 /** The percentage that [part] is of [whole]. Says "0%" and "100%" only when that is exactly right. */
 fun formatShare(part: Long, whole: Long): String {
@@ -48,12 +54,12 @@ fun YearMonth.label(): String = format(MONTH)
 
 fun YearMonth.shortLabel(): String = format(MONTH_WITHOUT_YEAR)
 
+fun YearMonth.fullName(): String = month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault())
+
+fun YearMonth.initial(): String = month.getDisplayName(TextStyle.NARROW_STANDALONE, Locale.getDefault())
+
 fun LocalDate.label(today: LocalDate = LocalDate.now()): String = when (this) {
     today -> "Today"
     today.minusDays(1) -> "Yesterday"
     else -> format(if (year == today.year) DAY else DAY_IN_OTHER_YEAR)
 }
-
-fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
-
-fun YearMonth.startMillis(): Long = atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

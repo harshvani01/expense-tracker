@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -34,15 +35,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.settings
+import java.time.LocalDate
+import java.time.YearMonth
 
-/** The ways to show what the money was spent on. The app remembers the last one used. */
+/** The ways to look at what was spent. The app remembers the last one used. */
 enum class Projection(val label: String) {
-    PIE("Pie chart"),
-    BARS("Bars");
+    PIE("Pie"),
+    BARS("Bars"),
+    TREND("Trend"),
+    BUDGET("Budget");
 
     fun remember(context: Context) = context.settings.edit { putString(KEY, name) }
 
@@ -55,14 +61,21 @@ enum class Projection(val label: String) {
 
 /** How much was spent in a month, and on what. Tapping a category calls [onPick]. */
 @Composable
-fun SummaryPage(state: ExpensesState, onPick: (Category) -> Unit, header: @Composable () -> Unit, empty: @Composable () -> Unit) {
+fun SummaryPage(
+    state: ExpensesState,
+    onPick: (Category) -> Unit,
+    onPickMonth: (YearMonth) -> Unit,
+    onOpenBudgets: () -> Unit,
+    header: @Composable () -> Unit,
+    empty: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     var projection by remember { mutableStateOf(Projection.current(context)) }
 
     // The space at the bottom keeps the last category clear of the Add button.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item { header() }
-        if (state.expenses.isEmpty()) {
+        if (!state.hasHistory) {
             item { empty() }
             return@LazyColumn
         }
@@ -70,16 +83,22 @@ fun SummaryPage(state: ExpensesState, onPick: (Category) -> Unit, header: @Compo
             Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp)) {
                 Text("Spent", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(formatRupees(state.spentPaise), style = MaterialTheme.typography.displaySmall)
-            }
-        }
-        if (state.spentPaise > 0) {
-            item {
-                ProjectionPicker(projection) {
-                    projection = it
-                    it.remember(context)
+                state.budgets.find { it.category == Category.TOTAL && projection != Projection.BUDGET }?.let {
+                    Text(
+                        "${it.whatIsLeft(state.month, LocalDate.now())} of ${formatRupees(it.limitPaise)}",
+                        color = if (it.leftPaise < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            if (projection == Projection.PIE) {
+        }
+        item {
+            ProjectionPicker(projection) {
+                projection = it
+                it.remember(context)
+            }
+        }
+        when (projection) {
+            Projection.PIE -> if (state.spentPaise > 0) {
                 item {
                     PieChart(
                         totals = state.byCategory.filter { it.category.isSpending },
@@ -89,20 +108,40 @@ fun SummaryPage(state: ExpensesState, onPick: (Category) -> Unit, header: @Compo
                     )
                 }
             }
+            Projection.BARS -> Unit
+            Projection.TREND -> {
+                item { TrendChart(state.trend.months, state.month, onPickMonth, Modifier.padding(horizontal = 8.dp, vertical = 16.dp)) }
+                item {
+                    Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.trend.describe().forEach { Text(it) }
+                    }
+                }
+            }
+            Projection.BUDGET -> {
+                if (state.budgets.isEmpty()) {
+                    item { Text("Choose the most you want to spend in a month, in total or on a category. The app can tell you when you get close.", Modifier.padding(8.dp)) }
+                }
+                items(state.budgets, key = { it.category }) { BudgetRow(it, state.month) }
+                item {
+                    FilledTonalButton(onOpenBudgets, Modifier.padding(8.dp)) { Text(if (state.budgets.isEmpty()) "Set a budget" else "Change budgets") }
+                }
+                return@LazyColumn
+            }
         }
+        if (state.expenses.isEmpty()) item { empty() }
         items(state.byCategory, key = { it.category }) { total ->
             CategoryRow(total, state, projection) { onPick(total.category) }
         }
     }
 }
-
 @Composable
 private fun ProjectionPicker(chosen: Projection, onChoose: (Projection) -> Unit) {
     val options = Projection.entries
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
         options.forEachIndexed { index, option ->
-            SegmentedButton(option == chosen, { onChoose(option) }, SegmentedButtonDefaults.itemShape(index, options.size)) {
-                Text(option.label)
+            // Without the usual check mark, which leaves too little room for four of them.
+            SegmentedButton(option == chosen, { onChoose(option) }, SegmentedButtonDefaults.itemShape(index, options.size), icon = {}) {
+                Text(option.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -126,8 +165,13 @@ private fun CategoryRow(total: CategoryTotal, state: ExpensesState, projection: 
             // The amount moves to its own line if the text is too large for one.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${category.emoji}  ${category.label}")
+                val extra = when {
+                    projection == Projection.TREND -> state.trend.changeOf(total)?.let(::formatChange)
+                    category.isSpending -> formatShare(total.amountPaise, state.spentPaise)
+                    else -> null
+                }
                 Text(
-                    if (category.isSpending) "$amount (${formatShare(total.amountPaise, state.spentPaise)})" else amount,
+                    if (extra == null) amount else "$amount ($extra)",
                     Modifier.weight(1f),
                     textAlign = TextAlign.End,
                 )

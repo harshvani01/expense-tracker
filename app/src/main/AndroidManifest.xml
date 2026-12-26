@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The only permissions the app has. There is no INTERNET permission on purpose: without it,
-         Android itself guarantees that messages and notifications can't leave the phone. -->
+    <!-- There is no INTERNET permission on purpose: without it, Android itself guarantees that
+         messages and notifications can't leave the phone. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
+
+    <!-- For warnings about budgets. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature
         android:name="android.hardware.telephony"

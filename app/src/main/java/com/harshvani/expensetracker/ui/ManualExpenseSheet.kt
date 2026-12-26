@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
+import com.harshvani.expensetracker.toLocalDate
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId

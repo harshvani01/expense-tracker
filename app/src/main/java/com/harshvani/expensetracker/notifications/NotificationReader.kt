@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.harshvani.expensetracker.BudgetAlerts
 import com.harshvani.expensetracker.ExpenseApp
 import com.harshvani.expensetracker.payments.Source
 import com.harshvani.expensetracker.settings
@@ -45,7 +46,7 @@ class NotificationReader : NotificationListenerService() {
         val payment = PaymentNotification.from(posted.packageName, notification.title(), notification.text(), time) ?: return
 
         val repository = (application as ExpenseApp).repository
-        CoroutineScope(Dispatchers.IO).launch { repository.onNotification(payment) }
+        CoroutineScope(Dispatchers.IO).launch { BudgetAlerts.show(repository.onNotification(payment), applicationContext) }
     }
 
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()

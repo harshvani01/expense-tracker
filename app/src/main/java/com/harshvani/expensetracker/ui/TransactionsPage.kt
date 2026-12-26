@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
+import com.harshvani.expensetracker.toLocalDate
 import java.util.Date
 
 /** The expenses of a month by day, or only those of one category if [filter] is given. */
@@ -41,7 +43,6 @@ fun TransactionsPage(
     empty: @Composable () -> Unit,
 ) {
     val shown = remember(state, filter) { state.expenses.filter { filter == null || it.category == filter } }
-    val days = remember(shown) { shown.groupBy { it.time.toLocalDate() } }
 
     // The space at the bottom keeps the last expense clear of the Add button.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
@@ -61,17 +62,21 @@ fun TransactionsPage(
                 }
             }
         }
-        days.forEach { (day, expenses) ->
-            item(key = day.toEpochDay()) {
-                Text(
-                    day.label(),
-                    Modifier.padding(start = 8.dp, top = 24.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            items(expenses, key = { "expense-${it.id}" }) { ExpenseRow(it) { onOpen(it) } }
+        expensesByDay(shown, onOpen)
+    }
+}
+
+fun LazyListScope.expensesByDay(expenses: List<Expense>, onOpen: (Expense) -> Unit) {
+    expenses.groupBy { it.time.toLocalDate() }.forEach { (day, ofDay) ->
+        item(key = day.toEpochDay()) {
+            Text(
+                day.label(),
+                Modifier.padding(start = 8.dp, top = 24.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        items(ofDay, key = { "expense-${it.id}" }) { ExpenseRow(it) { onOpen(it) } }
     }
 }
 
