@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "e4040623938e41da68ab5dd1a03c86db",
+    "identityHash": "2142450014b0bd570d75d3d3697a4775",
     "entities": [
       {
         "tableName": "expenses",
@@ -107,7 +107,7 @@
       },
       {
         "tableName": "merchant_rules",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`merchant` TEXT NOT NULL COLLATE NOCASE, `category` TEXT NOT NULL, `name` TEXT COLLATE NOCASE, PRIMARY KEY(`merchant`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`merchant` TEXT NOT NULL COLLATE NOCASE, `category` TEXT, `name` TEXT COLLATE NOCASE, PRIMARY KEY(`merchant`))",
         "fields": [
           {
             "fieldPath": "merchant",
@@ -118,8 +118,7 @@
           {
             "fieldPath": "category",
             "columnName": "category",
-            "affinity": "TEXT",
-            "notNull": true
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "name",
@@ -209,7 +208,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e4040623938e41da68ab5dd1a03c86db')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2142450014b0bd570d75d3d3697a4775')"
     ]
   }
 }

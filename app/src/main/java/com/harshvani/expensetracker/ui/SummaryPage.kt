@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.settings
-import java.time.LocalDate
 import java.time.YearMonth
 
 /** The ways to look at what was spent. The app remembers the last one used. */
@@ -84,10 +83,12 @@ fun SummaryPage(
                 Text("Spent", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(formatRupees(state.spentPaise), style = MaterialTheme.typography.displaySmall)
                 state.budgets.find { it.category == Category.TOTAL && projection != Projection.BUDGET }?.let {
-                    Text(
-                        "${it.whatIsLeft(state.month, LocalDate.now())} of ${formatRupees(it.limitPaise)}",
-                        color = if (it.leftPaise < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val limit = formatRupees(it.limitPaise)
+                    if (it.leftPaise < 0) {
+                        Text("${formatRupees(-it.leftPaise)} over your budget of $limit", color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text("${formatRupees(it.leftPaise)} left of $limit", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

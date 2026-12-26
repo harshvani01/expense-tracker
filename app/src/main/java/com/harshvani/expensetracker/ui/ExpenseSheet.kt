@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +57,7 @@ fun ExpenseDetails(
         PaymentSheet(
             expense = expense,
             categories = categories,
+            suggestCategory = viewModel::suggestCategory,
             onCreateCategory = viewModel::addCategory,
             onDismiss = onDismiss,
             onSave = viewModel::change,
@@ -69,28 +71,39 @@ fun ExpenseDetails(
 private fun PaymentSheet(
     expense: Expense,
     categories: List<Category>,
+    suggestCategory: suspend (String) -> Category,
     onCreateCategory: (Category) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (Expense, forWholeMerchant: Boolean) -> Unit,
+    onSave: (Expense, categoryForAll: Boolean, nameForAll: Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
-    var category by rememberSaveable { mutableStateOf(expense.category) }
+    var chosenCategory by rememberSaveable { mutableStateOf<Category?>(null) }
+    var suggestedCategory by rememberSaveable { mutableStateOf<Category?>(null) }
     var amount by rememberSaveable { mutableStateOf(amountInput(expense.amountPaise)) }
     var name by rememberSaveable { mutableStateOf(expense.name ?: expense.merchant.orEmpty()) }
     var isEditing by rememberSaveable { mutableStateOf(false) }
-    var forWholeMerchant by rememberSaveable { mutableStateOf(expense.merchant != null) }
+    var categoryForAll by rememberSaveable { mutableStateOf(expense.merchant != null) }
+    // Nobody wants to see a UPI ID again, but another name for a shop is often just about one payment.
+    var nameForAll by rememberSaveable { mutableStateOf(expense.merchant?.let { '@' in it || it.count(Char::isDigit) > 3 } == true) }
 
-    val amountPaise = parseRupees(amount)
     val ownName = name.trim().takeUnless { it.isEmpty() || it == expense.merchant }
-
-    fun save() {
-        val changed = expense.withAmount(amountPaise ?: return).copy(name = ownName, category = category)
-        // A new amount is about this payment alone. The others keep what the user chose for them.
-        val onlyAmount = changed.amountPaise != expense.amountPaise && changed.name == expense.name && category == expense.category
-        onSave(changed, forWholeMerchant && !onlyAmount)
+    val hasNewName = ownName != expense.name
+    // A new name may tell what an unknown shop sells.
+    LaunchedEffect(ownName) {
+        suggestedCategory = if (hasNewName && ownName != null && expense.category == Category.MISC) suggestCategory(ownName) else null
     }
+    val category = chosenCategory ?: suggestedCategory ?: expense.category
+    // Null if the amount can't be read. Not a function, because Compose would keep using the values it had at first.
+    val changed = parseRupees(amount)?.let { expense.withAmount(it).copy(name = ownName, category = category) }
+    // Changing only the name or amount leaves the categories of the other payments alone.
+    val isAboutCategory = category != expense.category || changed == expense
 
-    Sheet(onDismiss, onSave = ::save, canSave = amountPaise != null, onDelete = onDelete) {
+    Sheet(
+        onDismiss = onDismiss,
+        onSave = { changed?.let { onSave(it, categoryForAll && isAboutCategory, nameForAll && hasNewName) } },
+        canSave = changed != null,
+        onDelete = onDelete,
+    ) {
         if (isEditing) {
             Text("Edit payment", style = MaterialTheme.typography.titleLarge)
             AmountField(amount, { amount = it })
@@ -102,6 +115,9 @@ private fun PaymentSheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
             )
+            if (hasNewName && expense.merchant != null) {
+                SwitchRow("Use this name for every payment to ${expense.merchant}", nameForAll) { nameForAll = it }
+            }
         } else {
             Row {
                 Summary(expense, Modifier.weight(1f))
@@ -109,23 +125,27 @@ private fun PaymentSheet(
             }
         }
 
-        CategoryChips(category, categories, onSelect = { category = it }, onCreate = onCreateCategory)
+        CategoryChips(category, categories, onSelect = { chosenCategory = it }, onCreate = onCreateCategory)
 
         if (expense.merchant != null) {
-            Row(
-                Modifier.fillMaxWidth().toggleable(forWholeMerchant, role = Role.Switch) { forWholeMerchant = it },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val what = if (ownName == null) "this category" else "this name and category"
-                Text("Use $what for every payment to ${expense.merchant}", Modifier.weight(1f))
-                Switch(forWholeMerchant, onCheckedChange = null)
-            }
+            SwitchRow("Use this category for every payment to ${expense.name ?: expense.merchant}", categoryForAll) { categoryForAll = it }
         }
 
         Card(Modifier.fillMaxWidth()) {
             Text(expense.message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(text: String, isOn: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text, Modifier.weight(1f))
+        Switch(isOn, onCheckedChange = null)
     }
 }
 

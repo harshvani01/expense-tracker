@@ -25,7 +25,7 @@ class Backup(
             expenses.forEach { json.write(it) }
             json.endArray()
             json.name("categoryRules").beginObject()
-            rules.forEach { json.name(it.merchant).value(it.category.stored) }
+            rules.forEach { rule -> rule.category?.let { json.name(rule.merchant).value(it.stored) } }
             json.endObject()
             json.name("shopNames").beginObject()
             rules.forEach { rule -> rule.name?.let { json.name(rule.merchant).value(it) } }
@@ -74,16 +74,16 @@ class Backup(
             require(json.nextName() == "app" && json.nextString() == APP)
             require(json.nextName() == "version" && json.nextInt() <= VERSION)
             val expenses = mutableListOf<Expense>()
-            val rules = mutableListOf<MerchantRule>()
-            val names = mutableMapOf<String, String>()
+            val shopCategories = mutableMapOf<String, Category>()
+            val shopNames = mutableMapOf<String, String>()
             val seen = mutableMapOf<String, Int>()
             val categories = mutableListOf<Category>()
             val budgets = mutableListOf<Budget>()
             while (json.hasNext()) {
                 when (json.nextName()) {
                     "expenses" -> json.readArray { expenses += json.readExpense() }
-                    "categoryRules" -> json.readObject { rules += MerchantRule(it, Category.fromStored(json.nextString())) }
-                    "shopNames" -> json.readObject { names[it] = json.nextString() }
+                    "categoryRules" -> json.readObject { shopCategories[it] = Category.fromStored(json.nextString()) }
+                    "shopNames" -> json.readObject { shopNames[it] = json.nextString() }
                     "seenMessages" -> json.readObject { seen[it] = json.nextInt() }
                     "categories" -> json.readArray { categories += Category.fromStored(json.nextString()) }
                     "budgets" -> json.readObject { budgets += Budget(Category.fromStored(it), json.nextLong()) }
@@ -91,7 +91,8 @@ class Backup(
                 }
             }
             json.endObject()
-            Backup(expenses, rules.map { it.copy(name = names[it.merchant]) }, seen, categories, budgets)
+            val rules = (shopCategories.keys + shopNames.keys).map { MerchantRule(it, shopCategories[it], shopNames[it]) }
+            Backup(expenses, rules, seen, categories, budgets)
         }
 
         private fun JsonReader.readExpense(): Expense {

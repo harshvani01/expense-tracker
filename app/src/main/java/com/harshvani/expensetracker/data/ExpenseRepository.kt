@@ -93,16 +93,23 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     suspend fun save(expense: Expense) = dao.save(expense)
 
     /**
-     * Saves the amount, name and category of a payment. [forWholeMerchant] uses the name and category for all
-     * payments to the same shop, including future ones.
+     * Saves the amount, name and category of a payment. The category or name can be used for all payments to the
+     * same shop, including future ones.
      */
-    suspend fun change(expense: Expense, forWholeMerchant: Boolean) {
+    suspend fun change(expense: Expense, categoryForAll: Boolean, nameForAll: Boolean = false) {
         database.withTransaction {
             dao.change(expense.id, expense.amountPaise, expense.reportedPaise, expense.name, expense.category)
-            if (forWholeMerchant && expense.merchant != null) {
-                dao.saveRule(MerchantRule(expense.merchant, expense.category, expense.name))
-                dao.changeAll(expense.merchant, expense.name, expense.category)
+            val merchant = expense.merchant ?: return@withTransaction
+            var rule = dao.ruleFor(merchant) ?: MerchantRule(merchant)
+            if (categoryForAll) {
+                rule = rule.copy(category = expense.category)
+                dao.setCategoryForAll(merchant, expense.category)
             }
+            if (nameForAll) {
+                rule = rule.copy(name = expense.name)
+                dao.setNameForAll(merchant, expense.name)
+            }
+            if (categoryForAll || nameForAll) dao.saveRule(rule)
         }
     }
 

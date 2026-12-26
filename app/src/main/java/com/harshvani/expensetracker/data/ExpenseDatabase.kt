@@ -51,11 +51,11 @@ data class Expense(
     fun withAmount(paise: Long) = copy(amountPaise = paise, reportedPaise = originalPaise.takeIf { it != paise && !isManual })
 }
 
-/** What the user chose for all payments to a shop. */
+/** The category and name that the user chose for all payments to a shop. */
 @Entity(tableName = "merchant_rules")
 data class MerchantRule(
     @PrimaryKey @ColumnInfo(collate = ColumnInfo.NOCASE) val merchant: String,
-    val category: Category,
+    val category: Category? = null,
     @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String? = null,
 )
 
@@ -121,7 +121,7 @@ interface ExpenseDao {
     @Query("SELECT * FROM merchant_rules WHERE merchant = :merchant")
     suspend fun ruleFor(merchant: String): MerchantRule?
 
-    @Query("SELECT category FROM merchant_rules WHERE merchant = :name OR name = :name LIMIT 1")
+    @Query("SELECT category FROM merchant_rules WHERE (merchant = :name OR name = :name) AND category IS NOT NULL LIMIT 1")
     suspend fun categoryFor(name: String): Category?
 
     @Query("SELECT category FROM expenses WHERE (merchant = :name OR name = :name) AND NOT isDeleted ORDER BY time DESC LIMIT 1")
@@ -140,8 +140,11 @@ interface ExpenseDao {
     @Query("UPDATE expenses SET amountPaise = :amountPaise, reportedPaise = :reportedPaise, name = :name, category = :category WHERE id = :id")
     suspend fun change(id: Long, amountPaise: Long, reportedPaise: Long?, name: String?, category: Category)
 
-    @Query("UPDATE expenses SET name = :name, category = :category WHERE merchant = :merchant")
-    suspend fun changeAll(merchant: String, name: String?, category: Category)
+    @Query("UPDATE expenses SET category = :category WHERE merchant = :merchant")
+    suspend fun setCategoryForAll(merchant: String, category: Category)
+
+    @Query("UPDATE expenses SET name = :name WHERE merchant = :merchant")
+    suspend fun setNameForAll(merchant: String, name: String?)
 
     @Query("SELECT category FROM categories ORDER BY rowid")
     fun ownCategories(): Flow<List<Category>>

@@ -127,9 +127,8 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Saves a payment that the user changed. [forWholeMerchant] does the same to all payments to that shop. */
-    fun change(expense: Expense, forWholeMerchant: Boolean) {
-        viewModelScope.launch { repository.change(expense, forWholeMerchant) }
+    fun change(expense: Expense, categoryForAll: Boolean, nameForAll: Boolean) {
+        viewModelScope.launch { repository.change(expense, categoryForAll, nameForAll) }
     }
 
     fun addCategory(category: Category) {

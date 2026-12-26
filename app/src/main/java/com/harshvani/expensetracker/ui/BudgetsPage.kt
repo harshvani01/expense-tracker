@@ -51,13 +51,12 @@ import java.time.YearMonth
 @Composable
 fun BudgetsPage(viewModel: ExpensesViewModel, state: ExpensesState, snackbar: SnackbarHostState, onBack: () -> Unit) {
     SubPage("Budgets", snackbar, onBack) {
-        Text("The most you want to spend in a month. Leave a field empty for no limit.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        AlertSwitch()
+        SectionTitle("The most you want to spend in a month")
         val limits = state.budgets.associate { it.category to it.limitPaise }
         (listOf(Category.TOTAL) + state.categories.filter { it.isSpending }).forEach { category ->
             BudgetField(category, limits[category]) { viewModel.setBudget(category, it) }
         }
-        SectionTitle("Alerts")
-        AlertSwitch()
     }
 }
 
@@ -74,7 +73,9 @@ private fun BudgetField(category: Category, limitPaise: Long?, onChange: (Long?)
                     if (it.isBlank()) onChange(null) else parseRupees(it)?.let(onChange)
                 },
                 modifier = Modifier.width(144.dp).semantics { contentDescription = "Budget for ${category.label}" },
-                prefix = { Text("₹") },
+                // The end of a list item has small text otherwise.
+                textStyle = MaterialTheme.typography.bodyLarge,
+                prefix = { Text("₹", style = MaterialTheme.typography.bodyLarge) },
                 isError = text.isNotBlank() && parseRupees(text) == null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),

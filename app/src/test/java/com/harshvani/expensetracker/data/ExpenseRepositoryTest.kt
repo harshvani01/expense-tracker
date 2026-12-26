@@ -51,7 +51,7 @@ class ExpenseRepositoryTest {
         runBlocking { repository.observe(0, Long.MAX_VALUE).first() }
 
     private suspend fun setCategory(expense: Expense, category: Category, forWholeMerchant: Boolean) =
-        repository.change(expense.copy(category = category), forWholeMerchant)
+        repository.change(expense.copy(category = category), categoryForAll = forWholeMerchant)
 
     private suspend fun exportedFile() = ByteArrayOutputStream().also { repository.export().write(it) }.toByteArray()
 
@@ -137,19 +137,22 @@ class ExpenseRepositoryTest {
     fun `name chosen for a shop applies to its past and future payments`() = runBlocking {
         repository.onSmsReceived(sms(CARD))
         repository.onSmsReceived(sms(CARD.replace("40", "55")))
-        repository.change(expenses().first().copy(name = "Milk"), forWholeMerchant = true)
+        repository.change(expenses().first().copy(name = "Milk"), categoryForAll = false, nameForAll = true)
         repository.onSmsReceived(sms(CARD.replace("40", "70")))
-        assertEquals(List(3) { "Milk" to "NEW SHOP" }, expenses().map { it.name to it.merchant })
-        assertEquals(Category.MISC, repository.suggestCategory("milk"))
+        assertEquals(List(3) { Triple("Milk", "NEW SHOP", Category.MISC) }, expenses().map { Triple(it.name, it.merchant, it.category) })
+        setCategory(expenses().first(), Category.HEALTH, forWholeMerchant = true)
+        repository.onSmsReceived(sms(CARD.replace("40", "80")))
+        assertEquals(List(4) { "Milk" to Category.HEALTH }, expenses().map { it.name to it.category })
+        assertEquals(Category.HEALTH, repository.suggestCategory("milk"))
     }
 
     @Test
     fun `a payment with a changed amount is still recognised`() = runBlocking {
         receive(notification("You paid ₹250 to Swiggy"))
-        repository.change(expenses().single().withAmount(100_00), forWholeMerchant = false)
+        repository.change(expenses().single().withAmount(100_00), categoryForAll = false)
         receive(sms(UPI, NOON + 5_000))
         assertEquals(100_00L to 250_00L, expenses().single().run { amountPaise to reportedPaise })
-        repository.change(expenses().single().withAmount(250_00), forWholeMerchant = false)
+        repository.change(expenses().single().withAmount(250_00), categoryForAll = false)
         assertEquals(250_00L to null, expenses().single().run { amountPaise to reportedPaise })
     }
 
@@ -178,7 +181,7 @@ class ExpenseRepositoryTest {
     fun `search looks at names, categories, references and amounts`() = runBlocking {
         receive(sms(UPI), sms(CARD, NOON + 60_000))
         repository.save(byHand(55_00, "100% juice", Category.FOOD))
-        repository.change(expenses().first { it.merchant == "NEW SHOP" }.withAmount(20_00).copy(name = "Milk"), forWholeMerchant = false)
+        repository.change(expenses().first { it.merchant == "NEW SHOP" }.withAmount(20_00).copy(name = "Milk"), categoryForAll = false)
         suspend fun found(text: String, paise: Long? = null) = repository.search(text, paise).first().map { it.merchant }
         assertEquals(listOf("SWIGGY"), found("swig"))
         assertEquals(listOf("NEW SHOP"), found("milk"))
@@ -378,8 +381,8 @@ class ExpenseRepositoryTest {
         val kids = Category("Kids", "👶")
         repository.addCategory(kids)
         repository.setBudget(kids, 500_00)
-        repository.change(expenses().first { it.merchant == "NEW SHOP" }.copy(name = "School", category = kids), forWholeMerchant = true)
-        repository.change(expenses().first { it.merchant == "SWIGGY" }.withAmount(120_00), forWholeMerchant = false)
+        repository.change(expenses().first { it.merchant == "NEW SHOP" }.copy(name = "School", category = kids), categoryForAll = true, nameForAll = true)
+        repository.change(expenses().first { it.merchant == "SWIGGY" }.withAmount(120_00), categoryForAll = false)
         repository.delete(expenses().first { it.amountPaise == 99_00L })
         val file = exportedFile()
 
