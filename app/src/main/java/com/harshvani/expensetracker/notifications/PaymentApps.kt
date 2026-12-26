@@ -3,12 +3,22 @@ package com.harshvani.expensetracker.notifications
 /**
  * The apps whose notifications are read, by package name. Checked against Google Play in December 2026.
  *
- * Messaging apps must stay out: Google Play doesn't allow getting SMS through notifications.
+ * The user can turn them off and add others, see [AppChoice].
  */
 object PaymentApps {
 
-    /** Shows the emails that banks send about every payment, however small. */
     const val GMAIL = "com.google.android.gm"
+
+    /** They show the emails that banks send about every payment, however small. */
+    private val MAIL_APPS = mapOf(
+        GMAIL to "Gmail",
+        "com.microsoft.office.outlook" to "Outlook",
+        "com.yahoo.mobile.client.android.mail" to "Yahoo Mail",
+        "com.samsung.android.email.provider" to "Samsung Email",
+        "com.zoho.mail" to "Zoho Mail",
+        "com.rediff.mail.and" to "Rediffmail",
+        "ch.protonmail.android" to "Proton Mail",
+    )
 
     private val PAYMENT_APPS = mapOf(
         "com.google.android.apps.nbu.paisa.user" to "Google Pay",
@@ -72,10 +82,12 @@ object PaymentApps {
         "com.americanexpress.android.acctsvcs.in" to "American Express",
     )
 
-    private val NAMES = PAYMENT_APPS + BANK_APPS + (GMAIL to "Gmail")
+    private val NAMES = PAYMENT_APPS + BANK_APPS + MAIL_APPS
 
-    /** Null if notifications of this app aren't read. */
+    /** Null if it isn't one of these apps. */
     fun nameOf(packageName: String): String? = NAMES[packageName]
+
+    fun isMailApp(packageName: String): Boolean = packageName in MAIL_APPS
 
     /** Whether people pay with this app. Banks also report payments made with other apps. */
     fun isPaymentApp(packageName: String): Boolean = packageName in PAYMENT_APPS

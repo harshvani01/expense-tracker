@@ -16,6 +16,14 @@
         android:name="android.hardware.telephony"
         android:required="false" />
 
+    <!-- To list the apps whose notifications the user can choose to be read. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ExpenseApp"
         android:allowBackup="false"

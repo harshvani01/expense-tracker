@@ -38,7 +38,7 @@ class ExpenseRepositoryTest {
         checkNotNull(PaymentSms.from("VM-MYBANK-S", body, time, sentAt)) { body }
 
     private fun notification(text: String, time: Long = NOON, app: String = GOOGLE_PAY) =
-        checkNotNull(PaymentNotification.from(app, if (app == PaymentApps.GMAIL) "HDFC Bank" else "", text, time)) { text }
+        checkNotNull(PaymentNotification.from(app, checkNotNull(PaymentApps.nameOf(app)), if (app == PaymentApps.GMAIL) "HDFC Bank" else "", text, time)) { text }
 
     private suspend fun receive(vararg reports: PaymentReport) = reports.forEach {
         if (it is PaymentSms) repository.onSmsReceived(it) else repository.onNotification(it as PaymentNotification)

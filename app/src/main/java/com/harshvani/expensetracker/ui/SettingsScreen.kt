@@ -56,6 +56,7 @@ fun SettingsScreen(
             }
             if (source.needsAccess) AccessCard(source, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        Row("Apps to read", "Whose notifications are read. You can add others") { onOpen(Screen.APPS) }
         SectionTitle("Your spending")
         Row("Categories", "Add your own, or change them") { onOpen(Screen.CATEGORIES) }
         Row("Budgets", "Limits for the month, and alerts") { onOpen(Screen.BUDGETS) }

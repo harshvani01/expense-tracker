@@ -92,7 +92,7 @@ private fun NotificationAccessPrompt(access: Access, onRequest: () -> Unit, modi
         Access.NOT_ASKED, Access.DENIED -> Prompt(
             title = "Read payment notifications",
             text = "Many banks no longer send an SMS for small UPI payments. The app can find them in notifications from " +
-                "payment apps, bank apps and bank emails in Gmail, even when it's closed. It ignores all other notifications, " +
+                "payment apps, bank apps and bank emails, even when it's closed. It ignores all other notifications, " +
                 "and nothing leaves this phone.",
             modifier = modifier,
             onSkip = onSkip,

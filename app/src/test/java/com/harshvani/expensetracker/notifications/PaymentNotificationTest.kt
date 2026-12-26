@@ -6,7 +6,8 @@ import org.junit.Test
 
 class PaymentNotificationTest {
 
-    private fun read(app: String, title: String, text: String) = PaymentNotification.from(app, title, text, time = 0)
+    private fun read(app: String, title: String, text: String) =
+        PaymentNotification.from(app, PaymentApps.nameOf(app) ?: "Other app", title, text, time = 0)
 
     @Test
     fun `text shown to the user names the app once`() {
@@ -23,10 +24,9 @@ class PaymentNotificationTest {
     }
 
     @Test
-    fun `SMS shown by a messaging app is not read`() {
-        val sms = "Rs.250.00 debited from A/c XX1234 on 02-01-27 to SWIGGY. UPI Ref 700212345678"
-        assertNull(read("com.google.android.apps.messaging", "VM-HDFCBK-S", sms))
-        assertNull(read("com.whatsapp", "HDFC Bank", sms))
+    fun `an app that the user added is read like a payment app`() {
+        assertEquals("Other app\nPaid ₹250 to Swiggy", read("com.newbank", "Paid ₹250 to Swiggy", "")?.text)
+        assertNull(read("com.newbank", "Rahul", "sent ₹250 to you"))
     }
 
     private companion object {

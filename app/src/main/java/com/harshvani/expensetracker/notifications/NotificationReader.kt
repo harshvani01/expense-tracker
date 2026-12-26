@@ -34,7 +34,8 @@ class NotificationReader : NotificationListenerService() {
 
     private fun read(posted: StatusBarNotification) {
         // This comes first so that the contents of other apps' notifications are never looked at.
-        if (PaymentApps.nameOf(posted.packageName) == null || !Source.NOTIFICATIONS.isOn(this)) return
+        val appName = AppChoice.nameIfRead(posted.packageName, this)
+        if (appName == null || !Source.NOTIFICATIONS.isOn(this)) return
 
         val notification = posted.notification
         // A summary only repeats other notifications, and an ongoing one is about something unfinished.
@@ -43,7 +44,7 @@ class NotificationReader : NotificationListenerService() {
         // Apps set this to the time of the event, which stays the same if they show the notification again.
         val time = notification.`when`.takeIf { it in posted.postTime - 1.days.inWholeMilliseconds..posted.postTime }
             ?: posted.postTime
-        val payment = PaymentNotification.from(posted.packageName, notification.title(), notification.text(), time) ?: return
+        val payment = PaymentNotification.from(posted.packageName, appName, notification.title(), notification.text(), time) ?: return
 
         val repository = (application as ExpenseApp).repository
         CoroutineScope(Dispatchers.IO).launch { BudgetAlerts.show(repository.onNotification(payment), applicationContext) }

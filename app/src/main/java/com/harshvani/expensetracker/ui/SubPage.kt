@@ -3,6 +3,7 @@ package com.harshvani.expensetracker.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -31,9 +32,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** A page with a title and a way back to the one it was opened from. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubPage(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    SubPageFrame(title, snackbar, onBack) { padding ->
+        Column(
+            // Ends above the keyboard, so that the field being typed in stays in view.
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            content = content,
+        )
+    }
+}
+
+/** A [SubPage] whose content takes care of the scrolling. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SubPageFrame(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
     BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
@@ -46,14 +60,8 @@ fun SubPage(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, cont
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(
-            // Ends above the keyboard, so that the field being typed in stays in view.
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-            content = content,
-        )
-    }
+        content = content,
+    )
 }
 
 /** Backgrounds of their own would follow a change of theme more slowly than the rest of the page. */
