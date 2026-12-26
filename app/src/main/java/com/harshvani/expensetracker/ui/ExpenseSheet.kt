@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,19 +31,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
 import java.util.Date
 
-/** The details of an expense, which the user can change. [onSave] is for one that was added by hand. */
+/** The details of the expense with that [id], if there is one, for the user to change. [onSave] is for one that was added by hand. */
 @Composable
-fun ExpenseDetails(
-    expense: Expense,
+fun OpenExpense(
+    id: Long?,
     categories: List<Category>,
     viewModel: ExpensesViewModel,
     onDismiss: () -> Unit,
     onSave: (Expense) -> Unit = viewModel::save,
 ) {
+    // Not taken from the list below it, which can change to another month or lose this expense to a new name.
+    val found by remember(id) { viewModel.expense(id) }.collectAsStateWithLifecycle(null)
+    val expense = found?.takeIf { it.id == id } ?: return
     if (expense.isManual) {
         ManualExpenseSheet(
             expense = expense,
@@ -79,14 +84,17 @@ private fun PaymentSheet(
 ) {
     var chosenCategory by rememberSaveable { mutableStateOf<Category?>(null) }
     var suggestedCategory by rememberSaveable { mutableStateOf<Category?>(null) }
-    var amount by rememberSaveable { mutableStateOf(amountInput(expense.amountPaise)) }
-    var name by rememberSaveable { mutableStateOf(expense.name ?: expense.merchant.orEmpty()) }
+    // Null until the user types something, because a second message about the payment can change it while this is open.
+    var typedAmount by rememberSaveable { mutableStateOf<String?>(null) }
+    var typedName by rememberSaveable { mutableStateOf<String?>(null) }
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var categoryForAll by rememberSaveable { mutableStateOf(expense.merchant != null) }
     // Nobody wants to see a UPI ID again, but another name for a shop is often just about one payment.
     var nameForAll by rememberSaveable { mutableStateOf(expense.merchant?.let { '@' in it || it.count(Char::isDigit) > 3 } == true) }
 
-    val ownName = name.trim().takeUnless { it.isEmpty() || it == expense.merchant }
+    val amount = typedAmount ?: amountInput(expense.amountPaise)
+    val name = typedName ?: expense.name ?: expense.merchant.orEmpty()
+    val ownName = if (typedName == null) expense.name else name.trim().takeUnless { it.isEmpty() || it == expense.merchant }
     val hasNewName = ownName != expense.name
     // A new name may tell what an unknown shop sells.
     LaunchedEffect(ownName) {
@@ -106,10 +114,10 @@ private fun PaymentSheet(
     ) {
         if (isEditing) {
             Text("Edit payment", style = MaterialTheme.typography.titleLarge)
-            AmountField(amount, { amount = it })
+            AmountField(amount, { typedAmount = it })
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = { typedName = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Name") },
                 singleLine = true,
@@ -119,10 +127,7 @@ private fun PaymentSheet(
                 SwitchRow("Use this name for every payment to ${expense.merchant}", nameForAll) { nameForAll = it }
             }
         } else {
-            Row {
-                Summary(expense, Modifier.weight(1f))
-                IconButton({ isEditing = true }) { Icon(Icons.Filled.Edit, "Change the amount or name") }
-            }
+            Summary(expense, onEdit = { isEditing = true })
         }
 
         CategoryChips(category, categories, onSelect = { chosenCategory = it }, onCreate = onCreateCategory)
@@ -150,11 +155,16 @@ private fun SwitchRow(text: String, isOn: Boolean, onChange: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun Summary(expense: Expense, modifier: Modifier) {
+private fun Summary(expense: Expense, onEdit: () -> Unit) {
     val context = LocalContext.current
-    Column(modifier) {
-        Text(formatRupees(expense.amountPaise), style = MaterialTheme.typography.headlineMedium)
-        Text(expense.title, style = MaterialTheme.typography.titleMedium)
+    Column {
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text(formatRupees(expense.amountPaise), style = MaterialTheme.typography.headlineMedium)
+                Text(expense.title, style = MaterialTheme.typography.titleMedium)
+            }
+            IconButton(onEdit) { Icon(Icons.Filled.Edit, "Change the amount or name") }
+        }
         val date = Date(expense.time)
         Text(
             listOfNotNull(

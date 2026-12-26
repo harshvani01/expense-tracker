@@ -14,6 +14,8 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.io.OutputStream
@@ -25,6 +27,7 @@ object AutoBackup {
     private const val FILE = "backup_file"
     private const val SAVED_AT = "backup_saved_at"
     private const val HAS_FAILED = "backup_has_failed"
+    private const val SIZE = "backup_size"
     private const val JOB_ID = 1
 
     class Status(val savedAt: Long, val hasFailed: Boolean)
@@ -37,7 +40,7 @@ object AutoBackup {
     /** Throws a [SecurityException] if the app that holds the file only lets it be written once. */
     fun start(file: Uri, context: Context) {
         context.contentResolver.takePersistableUriPermission(file, PERMISSIONS)
-        context.settings.edit { putString(FILE, file.toString()).remove(SAVED_AT).remove(HAS_FAILED) }
+        context.settings.edit { putString(FILE, file.toString()).remove(SAVED_AT).remove(HAS_FAILED).remove(SIZE) }
         schedule(context)
     }
 
@@ -60,20 +63,26 @@ object AutoBackup {
         status(context)?.let { System.currentTimeMillis() - it.savedAt > 1.days.inWholeMilliseconds } == true
 
     /** Returns false if the file couldn't be saved. */
-    suspend fun run(app: ExpenseApp): Boolean {
+    suspend fun run(app: ExpenseApp): Boolean = oneAtATime.withLock {
         val file = app.settings.getString(FILE, null) ?: return true
         val backup = app.repository.export()
+        val size = backup.expenses.size
         // An empty app must not wipe out a good backup.
         if (backup.expenses.all { it.isDeleted }) return true
-        val isSaved = withContext(Dispatchers.IO) {
+        // Neither must one that has lost most of its expenses, which Android does to a damaged database.
+        val lastSize = app.settings.getInt(SIZE, 0)
+        val isSaved = (size > lastSize / 2 || size > lastSize - 50) && withContext(Dispatchers.IO) {
             runCatching { app.contentResolver.openForReplacing(file.toUri()).use(backup::write) }.isSuccess
         }
         app.settings.edit {
             putBoolean(HAS_FAILED, !isSaved)
-            if (isSaved) putLong(SAVED_AT, System.currentTimeMillis())
+            if (isSaved) putLong(SAVED_AT, System.currentTimeMillis()).putInt(SIZE, size)
         }
         return isSaved
     }
+
+    /** The daily job can start while the app is saving too. */
+    private val oneAtATime = Mutex()
 
     private const val PERMISSIONS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 }

@@ -39,7 +39,7 @@ data class Expense(
     /** Deleted payments are only hidden, so that they don't come back when something else reports them too. */
     @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
     /** What the user calls the [merchant]. */
-    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String? = null,
+    val name: String? = null,
     /** The amount in the messages, if the user changed it, for example to their share of a bill. */
     val reportedPaise: Long? = null,
 ) {
@@ -94,6 +94,9 @@ interface ExpenseDao {
     )
     fun search(pattern: String, categories: List<Category>, paise: Long?): Flow<List<Expense>>
 
+    @Query("SELECT * FROM expenses WHERE id = :id AND NOT isDeleted")
+    fun observe(id: Long): Flow<Expense?>
+
     @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE NOT isDeleted)")
     fun hasExpenses(): Flow<Boolean>
 
@@ -124,7 +127,7 @@ interface ExpenseDao {
     @Query("SELECT category FROM merchant_rules WHERE (merchant = :name OR name = :name) AND category IS NOT NULL LIMIT 1")
     suspend fun categoryFor(name: String): Category?
 
-    @Query("SELECT category FROM expenses WHERE (merchant = :name OR name = :name) AND NOT isDeleted ORDER BY time DESC LIMIT 1")
+    @Query("SELECT category FROM expenses WHERE (merchant = :name OR name = :name COLLATE NOCASE) AND NOT isDeleted ORDER BY time DESC LIMIT 1")
     suspend fun lastCategoryFor(name: String): Category?
 
     @Query("SELECT * FROM merchant_rules")
@@ -133,9 +136,6 @@ interface ExpenseDao {
     @Upsert
     suspend fun saveRule(rule: MerchantRule)
 
-    /** Leaves shops alone that have a rule already. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun addRules(rules: List<MerchantRule>)
 
     @Query("UPDATE expenses SET amountPaise = :amountPaise, reportedPaise = :reportedPaise, name = :name, category = :category WHERE id = :id")
     suspend fun change(id: Long, amountPaise: Long, reportedPaise: Long?, name: String?, category: Category)

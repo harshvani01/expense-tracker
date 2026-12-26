@@ -25,6 +25,7 @@ import com.harshvani.expensetracker.toLocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -109,7 +110,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     var message by mutableStateOf<Message?>(null)
 
     var isLocked by mutableStateOf(AppLock.isOn(app))
-    private var leftAt = 0L
+    private var leftAt: Long? = null
 
     fun onLeave() {
         leftAt = SystemClock.elapsedRealtime()
@@ -117,14 +118,19 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onReturn() {
         // Someone who was only away for a moment, for example to choose a file, doesn't have to unlock the app again.
-        val away = SystemClock.elapsedRealtime() - leftAt
-        if (leftAt > 0 && away > 1.minutes.inWholeMilliseconds && AppLock.isOn(getApplication())) isLocked = true
+        val wasAway = leftAt?.let { SystemClock.elapsedRealtime() - it > 1.minutes.inWholeMilliseconds } != false
+        isLocked = AppLock.isOn(getApplication()) && (isLocked || wasAway)
+
+        backupStatus = AutoBackup.status(getApplication())
+        if (wasAway) catchUpWithBackup()
 
         // The app can stay in memory for weeks. Someone who was looking at the current month wants to see the new one.
         val now = LocalDate.now()
         if (month.value == YearMonth.from(today.value)) month.value = YearMonth.from(now)
         today.value = now
     }
+
+    fun expense(id: Long?): Flow<Expense?> = if (id == null) flowOf(null) else repository.observe(id)
 
     private fun expensesIn(month: YearMonth) = repository.observe(month.startMillis(), month.plusMonths(1).startMillis())
 
@@ -222,12 +228,12 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         backupStatus = null
     }
 
-    init {
-        // The daily job may not have run, for example because the phone was off.
+    /** The daily job may have failed, or not run, for example because the phone was off. */
+    private fun catchUpWithBackup() {
         viewModelScope.launch {
-            if (AutoBackup.isDue(app)) {
-                if (!AutoBackup.run(app as ExpenseApp)) message = Message("The automatic backup didn't work. Check it in the settings.")
-                backupStatus = AutoBackup.status(app)
+            if (AutoBackup.isDue(getApplication())) {
+                if (!AutoBackup.run(getApplication())) message = Message("The automatic backup didn't work. Check it in the settings.")
+                backupStatus = AutoBackup.status(getApplication())
             }
         }
     }

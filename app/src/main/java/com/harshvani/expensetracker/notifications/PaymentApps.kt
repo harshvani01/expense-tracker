@@ -87,6 +87,8 @@ object PaymentApps {
     /** Null if it isn't one of these apps. */
     fun nameOf(packageName: String): String? = NAMES[packageName]
 
+    fun isKnown(packageName: String): Boolean = packageName in NAMES
+
     fun isMailApp(packageName: String): Boolean = packageName in MAIL_APPS
 
     /** Whether people pay with this app. Banks also report payments made with other apps. */

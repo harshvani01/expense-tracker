@@ -92,9 +92,7 @@ fun ExpensesScreen(
             onSave = ::save,
         )
     }
-    state.expenses.find { it.id == openId }?.let { expense ->
-        ExpenseDetails(expense, state.categories, viewModel, onDismiss = { openId = null }, onSave = ::save)
-    }
+    OpenExpense(openId, state.categories, viewModel, onDismiss = { openId = null }, onSave = ::save)
 
     if (pickingMonth) {
         MonthPicker(

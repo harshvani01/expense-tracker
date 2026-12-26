@@ -1,6 +1,5 @@
 package com.harshvani.expensetracker.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,11 +48,10 @@ fun SearchPage(viewModel: ExpensesViewModel, categories: List<Category>, snackba
     val found by viewModel.found.collectAsStateWithLifecycle()
     val field = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    BackHandler(onBack = onBack)
     LaunchedEffect(text) { viewModel.search(text) }
     LaunchedEffect(Unit) { if (text.isEmpty()) field.requestFocus() }
 
-    found?.find { it.id == openId }?.let { ExpenseDetails(it, categories, viewModel, onDismiss = { openId = null }) }
+    OpenExpense(openId, categories, viewModel, onDismiss = { openId = null })
 
     Scaffold(
         topBar = {

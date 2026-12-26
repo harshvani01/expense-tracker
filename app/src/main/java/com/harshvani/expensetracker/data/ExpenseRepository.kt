@@ -32,6 +32,9 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
 
     fun observe(from: Long, to: Long): Flow<List<Expense>> = dao.observe(from, to)
 
+    /** Null once the expense is deleted. */
+    fun observe(id: Long): Flow<Expense?> = dao.observe(id)
+
     /** Finds expenses by name, category or reference, or by amount if [paise] is given. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun search(text: String, paise: Long?): Flow<List<Expense>> = categories.flatMapLatest { all ->
@@ -159,7 +162,10 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         val listed = findListed(backup.expenses)
         dao.updateAll(listed.map { (index, expense) -> backup.expenses[index].inPlaceOf(expense) })
         dao.addAll(backup.expenses.filterIndexed { index, _ -> index !in listed })
-        dao.addRules(backup.rules)
+        for (rule in backup.rules) {
+            val here = dao.ruleFor(rule.merchant) ?: MerchantRule(rule.merchant)
+            dao.saveRule(here.copy(category = here.category ?: rule.category, name = here.name ?: rule.name))
+        }
         dao.addCategories(backup.categories.map(::OwnCategory))
         dao.addBudgets(backup.budgets)
         val seen = dao.allSeen().associateBy { it.fingerprint }

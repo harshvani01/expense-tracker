@@ -3,6 +3,7 @@ package com.harshvani.expensetracker.notifications
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import androidx.core.content.edit
@@ -16,10 +17,11 @@ object AppChoice {
     private const val TURNED_OFF = "apps_off"
     private const val TURNED_ON = "apps_on"
 
-    /** People write about payments that aren't the user's. */
+    /** People write about payments that aren't the user's. Not all of these say that they are social apps. */
     private val CHAT_APPS = setOf(
         "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.thoughtcrime.securesms", "com.facebook.orca",
     )
+
 
     /** The name of an app whose notifications are read, or null if they must not be looked at. */
     fun nameIfRead(packageName: String, context: Context): String? {
@@ -32,7 +34,7 @@ object AppChoice {
     }
 
     fun turn(on: Boolean, packageName: String, context: Context) {
-        val isKnown = PaymentApps.nameOf(packageName) != null
+        val isKnown = PaymentApps.isKnown(packageName)
         val key = if (isKnown) TURNED_OFF else TURNED_ON
         val chosen = context.settings.chosen(key)
         // The set of known apps lists the ones that are off, the other set those that are on.
@@ -42,12 +44,15 @@ object AppChoice {
     /** All apps on this phone that can be read, by name. */
     fun installed(context: Context): List<InstalledApp> {
         val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val packageNames = context.packageManager.queryIntentActivities(launchable, 0).map { it.activityInfo.packageName }
-        return (packageNames.toSet() - messagingApps(context) - context.packageName)
-            .map { packageName ->
-                val known = PaymentApps.nameOf(packageName)
-                val name = known ?: context.packageManager.nameOf(packageName)
-                InstalledApp(packageName, name, isKnown = known != null, isRead = nameIfRead(packageName, context) != null)
+        val messagingApps = messagingApps(context)
+        return context.packageManager.queryIntentActivities(launchable, 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { PaymentApps.isKnown(it.packageName) || (it.packageName !in messagingApps && it.category != ApplicationInfo.CATEGORY_SOCIAL) }
+            .filter { it.packageName != context.packageName }
+            .map {
+                val name = PaymentApps.nameOf(it.packageName) ?: context.packageManager.nameOf(it.packageName)
+                InstalledApp(it.packageName, name, PaymentApps.isKnown(it.packageName), isRead = nameIfRead(it.packageName, context) != null)
             }
             .sortedBy { it.name.lowercase() }
     }

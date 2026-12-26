@@ -40,6 +40,8 @@ class NotificationReader : NotificationListenerService() {
         val notification = posted.notification
         // A summary only repeats other notifications, and an ongoing one is about something unfinished.
         if (notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
+        // An app that the user added can show SMS or chats after all.
+        if (!PaymentApps.isKnown(posted.packageName) && notification.isMessage()) return
 
         // Apps set this to the time of the event, which stays the same if they show the notification again.
         val time = notification.`when`.takeIf { it in posted.postTime - 1.days.inWholeMilliseconds..posted.postTime }
@@ -49,6 +51,8 @@ class NotificationReader : NotificationListenerService() {
         val repository = (application as ExpenseApp).repository
         CoroutineScope(Dispatchers.IO).launch { BudgetAlerts.show(repository.onNotification(payment), applicationContext) }
     }
+
+    private fun Notification.isMessage() = category == Notification.CATEGORY_MESSAGE || extras.containsKey(Notification.EXTRA_MESSAGES)
 
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
 

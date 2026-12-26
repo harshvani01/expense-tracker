@@ -1,5 +1,6 @@
 package com.harshvani.expensetracker.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,10 +85,13 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
     var open by rememberSaveable { mutableStateOf(listOf(OpenPage(Screen.EXPENSES))) }
     // Remembers things like the scroll position of the pages that something else was opened from.
     val pages = rememberSaveableStateHolder()
-    val goTo = { screen: Screen -> open = open + OpenPage(screen) }
+    // While a page slides in or out, the one being left can still take a second tap.
+    val goTo = { screen: Screen -> if (open.last().screen != screen) open = open + OpenPage(screen) }
     val goBack = {
-        pages.removeState(open.last().id)
-        open = open.dropLast(1)
+        if (open.size > 1) {
+            pages.removeState(open.last().id)
+            open = open.dropLast(1)
+        }
     }
     LifecycleStartEffect(viewModel) {
         viewModel.onReturn()
@@ -97,6 +101,7 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
         LockScreen(onUnlock = { viewModel.isLocked = false })
         return
     }
+    BackHandler(enabled = open.size > 1, onBack = goBack)
     AnimatedContent(
         targetState = open,
         transitionSpec = {

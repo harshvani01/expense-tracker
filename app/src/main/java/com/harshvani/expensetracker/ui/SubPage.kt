@@ -1,6 +1,5 @@
 package com.harshvani.expensetracker.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,7 +50,6 @@ fun SubPage(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, cont
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubPageFrame(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
-    BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
             TopAppBar(

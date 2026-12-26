@@ -364,6 +364,10 @@ class ExpenseRepositoryTest {
         assertEquals(listOf("Lunch" to true, "SWIGGY" to false), repository.observe(0, Long.MAX_VALUE).first().map { it.merchant to it.isManual })
         repository.onNotification(notification("You paid ₹250 to Swiggy", NOON + 5_000))
         assertEquals(2, repository.observe(0, Long.MAX_VALUE).first().size)
+
+        val swiggy = repository.observe(0, Long.MAX_VALUE).first().last()
+        repository.change(swiggy.copy(name = "Dinner", category = Category.HEALTH), categoryForAll = false)
+        assertEquals(Category.HEALTH, repository.suggestCategory("dinner"))
         upgraded.close()
     }
 
@@ -424,6 +428,18 @@ class ExpenseRepositoryTest {
         val before = expenses()
         assertEquals(0 to 1, repository.import(file))
         assertEquals(before, expenses())
+    }
+
+    @Test
+    fun `an import completes what this phone knows about a shop`() = runBlocking {
+        receive(sms(UPI))
+        repository.change(expenses().single().copy(name = "Dinner"), categoryForAll = false, nameForAll = true)
+        val newPhone = ExpenseRepository(newDatabase())
+        newPhone.onSmsReceived(sms(UPI))
+        newPhone.change(expenses(newPhone).single().copy(category = Category.HEALTH), categoryForAll = true)
+        newPhone.import(exportedFile())
+        newPhone.onSmsReceived(sms(UPI.replace("8901", "8902"), NOON + 86_400_000))
+        assertEquals("Dinner" to Category.HEALTH, expenses(newPhone).first().run { name to category })
     }
 
     @Test
