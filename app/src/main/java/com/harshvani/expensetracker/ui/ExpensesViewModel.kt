@@ -10,12 +10,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.harshvani.expensetracker.AppLock
+import com.harshvani.expensetracker.AutoBackup
 import com.harshvani.expensetracker.ExpenseApp
 import com.harshvani.expensetracker.data.Backup
 import com.harshvani.expensetracker.data.Budget
 import com.harshvani.expensetracker.data.BudgetUse
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
+import com.harshvani.expensetracker.data.toTable
+import com.harshvani.expensetracker.openForReplacing
 import com.harshvani.expensetracker.sms.scanInbox
 import com.harshvani.expensetracker.startMillis
 import com.harshvani.expensetracker.toLocalDate
@@ -183,15 +186,44 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun export(file: Uri) = tell("Exporting…", ifFailed = "Couldn't save the file. Try a different folder.") {
         val backup = repository.export()
-        withContext(Dispatchers.IO) {
-            // The "t" empties a file that is being replaced. Google Drive refuses "wt", others may refuse "rwt".
-            val output = listOf("wt", "rwt", "w").firstNotNullOfOrNull { mode ->
-                runCatching { resolver.openOutputStream(file, mode) }.getOrNull()
+        withContext(Dispatchers.IO) { resolver.openForReplacing(file).use(backup::write) }
+        "Exported ${countExpenses(backup.visibleCount)}. The file includes your bank messages, so keep it private."
+    }
+
+    /** Exports a table for Excel or Google Sheets, which can't be imported again. */
+    fun exportTable(file: Uri) = tell("Exporting…", ifFailed = "Couldn't save the file. Try a different folder.") {
+        val backup = repository.export()
+        val table = backup.expenses.toTable()
+        withContext(Dispatchers.IO) { resolver.openForReplacing(file).use { it.write(table.toByteArray()) } }
+        "Exported ${countExpenses(backup.visibleCount)}."
+    }
+
+    /** Whether the automatic backup is on and works, or null if it's off. */
+    var backupStatus by mutableStateOf(AutoBackup.status(app))
+        private set
+
+    fun startBackup(file: Uri) = tell("Saving…", ifFailed = "That place can't be kept up to date. Choose a different one.") {
+        AutoBackup.start(file, getApplication())
+        val isSaved = AutoBackup.run(getApplication())
+        // Better off than on without working.
+        if (!isSaved) AutoBackup.stop(getApplication())
+        backupStatus = AutoBackup.status(getApplication())
+        if (isSaved) "Saved. From now on, the app updates this file every day." else "Couldn't save the file. Try a different folder."
+    }
+
+    fun stopBackup() {
+        AutoBackup.stop(getApplication())
+        backupStatus = null
+    }
+
+    init {
+        // The daily job may not have run, for example because the phone was off.
+        viewModelScope.launch {
+            if (AutoBackup.isDue(app)) {
+                if (!AutoBackup.run(app as ExpenseApp)) message = Message("The automatic backup didn't work. Check it in the settings.")
+                backupStatus = AutoBackup.status(app)
             }
-            checkNotNull(output).use(backup::write)
         }
-        val count = backup.expenses.count { !it.isDeleted }
-        "Exported ${countExpenses(count)}. The file includes your bank messages, so keep it private."
     }
 
     fun import(file: Uri) = tell(

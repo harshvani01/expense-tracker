@@ -1,5 +1,6 @@
 package com.harshvani.expensetracker.ui
 
+import android.text.format.DateUtils
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -18,17 +20,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.harshvani.expensetracker.AppLock
+import com.harshvani.expensetracker.AutoBackup
 
-/** [onExport] is null if there is nothing to export. */
 @Composable
 fun SettingsScreen(
     sources: List<SourceState>,
     snackbar: SnackbarHostState,
-    onExport: (() -> Unit)?,
+    hasExpenses: Boolean,
+    backupStatus: AutoBackup.Status?,
+    onTurnBackup: (Boolean) -> Unit,
+    onExport: () -> Unit,
+    onExportTable: () -> Unit,
     onImport: () -> Unit,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
@@ -53,8 +60,10 @@ fun SettingsScreen(
         Row("Categories", "Add your own, or change them") { onOpen(Screen.CATEGORIES) }
         Row("Budgets", "Limits for the month, and alerts") { onOpen(Screen.BUDGETS) }
         SectionTitle("Your data")
-        Row("Export", "Save your expenses to a file before you change phones or uninstall the app", onExport)
-        Row("Import", "Bring back the expenses from an exported file", onImport)
+        BackupSwitch(backupStatus, enabled = hasExpenses || backupStatus != null, onTurnBackup)
+        Row("Export", "Save your expenses to a file before you change phones or uninstall the app", hasExpenses, onExport)
+        Row("Import", "Bring back the expenses from an exported file", onClick = onImport)
+        Row("Export for Excel or Google Sheets", "A table of all expenses, which can't be imported again", hasExpenses, onExportTable)
         SectionTitle("Privacy")
         LockSwitch()
         SectionTitle("Theme")
@@ -102,12 +111,35 @@ private fun LockSwitch() {
     }
 }
 
-/** Something to tap. It's greyed out if [onClick] is null. */
 @Composable
-private fun Row(title: String, description: String, onClick: (() -> Unit)?) {
+private fun BackupSwitch(status: AutoBackup.Status?, enabled: Boolean, onTurn: (Boolean) -> Unit) {
+    val context = LocalContext.current
     ListItem(
-        Modifier.clickable(enabled = onClick != null, role = Role.Button) { onClick?.invoke() },
-        enabled = onClick != null,
+        Modifier.toggleable(status != null, enabled = enabled, role = Role.Switch, onValueChange = onTurn),
+        enabled = enabled,
+        trailingContent = { Switch(status != null, onCheckedChange = null, enabled = enabled) },
+        supportingContent = {
+            val savedAt = status?.let { DateUtils.getRelativeDateTimeString(context, it.savedAt, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0) }
+            when {
+                status == null -> Text("Save everything to a file every day, for example in Google Drive")
+                status.hasFailed -> Text(
+                    "It stopped working. Turn it off and on to choose another file. Last saved: $savedAt",
+                    color = MaterialTheme.colorScheme.error,
+                )
+                else -> Text("Every day. Last saved: $savedAt")
+            }
+        },
+        colors = rowColors,
+    ) {
+        Text("Automatic backup")
+    }
+}
+
+@Composable
+private fun Row(title: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    ListItem(
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        enabled = enabled,
         supportingContent = { Text(description) },
         colors = rowColors,
     ) {

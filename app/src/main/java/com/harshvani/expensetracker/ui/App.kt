@@ -61,6 +61,14 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
         file?.let(viewModel::export)
     }
     val export = { exporter.launch("expense-tracker-${LocalDate.now()}.json") }
+    val tableExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { file ->
+        file?.let(viewModel::exportTable)
+    }
+    val exportTable = { tableExporter.launch("expenses-${LocalDate.now()}.csv") }
+    val backupStarter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file ->
+        file?.let(viewModel::startBackup)
+    }
+    val turnBackup = { on: Boolean -> if (on) backupStarter.launch("expense-tracker-backup.json") else viewModel.stopBackup() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file -> file?.let(viewModel::import) }
     // All kinds of files, because older phones and some apps don't know the type of an exported one.
     val import = { importer.launch(arrayOf("*/*")) }
@@ -107,7 +115,11 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
                 Screen.SETTINGS -> SettingsScreen(
                     sources = listOf(sms, notifications),
                     snackbar = snackbar,
-                    onExport = export.takeIf { state?.hasHistory == true },
+                    hasExpenses = state?.hasHistory == true,
+                    backupStatus = viewModel.backupStatus,
+                    onTurnBackup = turnBackup,
+                    onExport = export,
+                    onExportTable = exportTable,
                     onImport = import,
                     onOpen = goTo,
                     onBack = goBack,

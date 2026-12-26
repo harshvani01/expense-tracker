@@ -15,6 +15,8 @@ class Backup(
     val categories: List<Category>,
     val budgets: List<Budget>,
 ) {
+    val visibleCount get() = expenses.count { !it.isDeleted }
+
     fun write(output: OutputStream) {
         JsonWriter(output.bufferedWriter()).use { json ->
             json.setIndent(" ")

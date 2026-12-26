@@ -6,4 +6,9 @@ import com.harshvani.expensetracker.data.ExpenseRepository
 
 class ExpenseApp : Application() {
     val repository by lazy { ExpenseRepository(ExpenseDatabase.create(this)) }
+
+    override fun onCreate() {
+        super.onCreate()
+        AutoBackup.schedule(this)
+    }
 }
