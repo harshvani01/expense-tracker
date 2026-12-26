@@ -32,7 +32,7 @@ fun AppsPage(snackbar: SnackbarHostState, onBack: () -> Unit) {
 
     SubPageFrame("Apps to read", snackbar, onBack) { padding ->
         val (known, others) = (apps ?: return@SubPageFrame).partition { it.isKnown }
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).limitWidth()) {
             item { SectionTitle("Payment, bank and mail apps on this phone") }
             if (known.isEmpty()) {
                 item { Text("None that the app knows. If you use one, look for it below.", Modifier.padding(horizontal = 16.dp)) }

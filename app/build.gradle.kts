@@ -27,7 +27,7 @@ android {
         // contains an OTP for three hours, and that can catch bank alerts too.
         targetSdk = 36
         versionCode = 1 + buildNumber
-        versionName = "1.5.$buildNumber"
+        versionName = "2.0.$buildNumber"
     }
 
     signingConfigs {

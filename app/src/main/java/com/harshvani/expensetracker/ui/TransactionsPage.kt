@@ -45,7 +45,7 @@ fun TransactionsPage(
     val shown = remember(state, filter) { state.expenses.filter { filter == null || it.category == filter } }
 
     // The space at the bottom keeps the last expense clear of the Add button.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize().limitWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
         if (state.expenses.isEmpty()) {
             item { empty() }
             return@LazyColumn

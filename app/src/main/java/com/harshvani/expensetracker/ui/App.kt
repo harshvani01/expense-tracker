@@ -25,7 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-enum class Screen { EXPENSES, SEARCH, SETTINGS, APPS, CATEGORIES, BUDGETS }
+enum class Screen { EXPENSES, SEARCH, SETTINGS, APPS, CATEGORIES, BUDGETS, PRIVACY_POLICY, LICENCES }
 
 @Composable
 fun App(viewModel: ExpensesViewModel = viewModel()) {
@@ -127,6 +127,8 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
                 Screen.APPS -> AppsPage(snackbar, goBack)
                 Screen.CATEGORIES -> CategoriesPage(viewModel, state?.categories.orEmpty(), snackbar, goBack)
                 Screen.BUDGETS -> state?.let { BudgetsPage(viewModel, it, snackbar, goBack) }
+                Screen.PRIVACY_POLICY -> TextPage("privacy-policy.md", snackbar, goBack)
+                Screen.LICENCES -> TextPage("licences.md", snackbar, goBack)
             }
         }
     }

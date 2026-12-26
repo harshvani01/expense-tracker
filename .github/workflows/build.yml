@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['*.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -36,13 +36,15 @@ jobs:
           echo "$KEYSTORE_PROPERTIES" > keystore.properties
 
       - name: Test and build
-        run: ./gradlew testDebugUnitTest assembleRelease
+        run: ./gradlew testDebugUnitTest assembleRelease bundleRelease
 
-      - name: Publish the APK
+      # The APK is for installing the app from a file, the app bundle (AAB) for uploading it to the Play Store.
+      - name: Publish the app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd app/build/outputs/apk/release
-          version=$(jq -r '.elements[0].versionName' output-metadata.json)
-          mv app-release.apk expense-tracker.apk
-          gh release create "v$version" expense-tracker.apk --title "Expense Tracker $version" --target "$GITHUB_SHA" --generate-notes
+          cd app/build/outputs
+          version=$(jq -r '.elements[0].versionName' apk/release/output-metadata.json)
+          mv apk/release/app-release.apk expense-tracker.apk
+          mv bundle/release/app-release.aab expense-tracker.aab
+          gh release create "v$version" expense-tracker.apk expense-tracker.aab --title "Expense Tracker $version" --target "$GITHUB_SHA" --generate-notes

@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +41,7 @@ fun SubPage(title: String, snackbar: SnackbarHostState, onBack: () -> Unit, cont
         Column(
             // Ends above the keyboard, so that the field being typed in stays in view.
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+                .verticalScroll(rememberScrollState()).limitWidth().padding(bottom = 24.dp),
             content = content,
         )
     }
@@ -63,6 +66,9 @@ fun SubPageFrame(title: String, snackbar: SnackbarHostState, onBack: () -> Unit,
         content = content,
     )
 }
+
+/** Keeps names and amounts close together on tablets and in landscape. */
+fun Modifier.limitWidth(): Modifier = fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()
 
 /** Backgrounds of their own would follow a change of theme more slowly than the rest of the page. */
 val rowColors: ListItemColors

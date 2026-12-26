@@ -200,7 +200,7 @@ fun ExpensesScreen(
 private fun Welcome(snackbar: SnackbarHostState, onAdd: () -> Unit, onImport: () -> Unit, choices: @Composable () -> Unit) {
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).limitWidth().padding(horizontal = 16.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

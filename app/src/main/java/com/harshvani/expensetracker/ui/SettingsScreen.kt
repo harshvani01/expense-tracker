@@ -82,6 +82,15 @@ fun SettingsScreen(
                 }
             }
         }
+        SectionTitle("About")
+        Row("Privacy policy", "What the app reads, and where it keeps it") { onOpen(Screen.PRIVACY_POLICY) }
+        Row("Open source licences", "The software this app is built with") { onOpen(Screen.LICENCES) }
+        ListItem(
+            supportingContent = { Text(activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()) },
+            colors = rowColors,
+        ) {
+            Text("Version")
+        }
     }
 }
 

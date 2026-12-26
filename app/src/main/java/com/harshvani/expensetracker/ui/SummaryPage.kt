@@ -72,7 +72,7 @@ fun SummaryPage(
     var projection by remember { mutableStateOf(Projection.current(context)) }
 
     // The space at the bottom keeps the last category clear of the Add button.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize().limitWidth(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)) {
         item { header() }
         if (!state.hasHistory) {
             item { empty() }
@@ -135,6 +135,7 @@ fun SummaryPage(
         }
     }
 }
+
 @Composable
 private fun ProjectionPicker(chosen: Projection, onChoose: (Projection) -> Unit) {
     val options = Projection.entries

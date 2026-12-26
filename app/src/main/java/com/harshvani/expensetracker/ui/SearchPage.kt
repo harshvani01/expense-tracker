@@ -83,7 +83,7 @@ fun SearchPage(viewModel: ExpensesViewModel, categories: List<Category>, snackba
     ) { padding ->
         val expenses = found ?: return@Scaffold
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
+            Modifier.fillMaxSize().padding(padding).imePadding().limitWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
             item {
