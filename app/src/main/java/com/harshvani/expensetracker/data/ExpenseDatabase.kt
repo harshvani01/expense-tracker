@@ -20,6 +20,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.harshvani.expensetracker.AutoBackup
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "expenses", indices = [Index("time"), Index("reference")])
@@ -230,7 +231,12 @@ abstract class ExpenseDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): ExpenseDatabase =
-            Room.databaseBuilder(context, ExpenseDatabase::class.java, "expenses.db").addMigrations(ADD_REPORTERS).build()
+            Room.databaseBuilder(context, ExpenseDatabase::class.java, "expenses.db")
+                .addMigrations(ADD_REPORTERS)
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) = AutoBackup.onNewDatabase(context)
+                })
+                .build()
 
         private val ADD_REPORTERS = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

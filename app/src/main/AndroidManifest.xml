@@ -33,11 +33,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ExpenseTracker">
 
-        <!-- With uiMode here, the theme changes without a restart, which would show a black screen first. -->
+        <!-- With uiMode here, the theme changes without a restart, which would show a black screen first.
+             With singleTop, there is one copy of the app no matter where it's opened from. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="uiMode"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

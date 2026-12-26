@@ -101,7 +101,6 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
         LockScreen(onUnlock = { viewModel.isLocked = false })
         return
     }
-    BackHandler(enabled = open.size > 1, onBack = goBack)
     AnimatedContent(
         targetState = open,
         transitionSpec = {
@@ -114,6 +113,7 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
         contentKey = { it.last().id },
     ) { shown ->
         val page = shown.last()
+        BackHandler(enabled = open.size > 1 && page.id == open.last().id, onBack = goBack)
         pages.SaveableStateProvider(page.id) {
             when (page.screen) {
                 Screen.EXPENSES -> ExpensesScreen(

@@ -132,6 +132,11 @@ private fun BackupSwitch(status: AutoBackup.Status?, enabled: Boolean, onTurn: (
             val savedAt = status?.let { DateUtils.getRelativeDateTimeString(context, it.savedAt, DateUtils.MINUTE_IN_MILLIS, DateUtils.WEEK_IN_MILLIS, 0) }
             when {
                 status == null -> Text("Save everything to a file every day, for example in Google Drive")
+                status.isLastCopy -> Text(
+                    "The app lost its data, so this file is no longer updated. Import it to get your expenses back, " +
+                        "then turn this off and on. Last saved: $savedAt",
+                    color = MaterialTheme.colorScheme.error,
+                )
                 status.hasFailed -> Text(
                     "It stopped working. Turn it off and on to choose another file. Last saved: $savedAt",
                     color = MaterialTheme.colorScheme.error,
