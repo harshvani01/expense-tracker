@@ -90,7 +90,8 @@ private fun PaymentSheet(
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var categoryForAll by rememberSaveable { mutableStateOf(expense.merchant != null) }
     // Nobody wants to see a UPI ID again, but another name for a shop is often just about one payment.
-    var nameForAll by rememberSaveable { mutableStateOf(expense.merchant?.let { '@' in it || it.count(Char::isDigit) > 3 } == true) }
+    val isUpiId = expense.merchant?.let { '@' in it || it.count(Char::isDigit) > 3 } == true
+    var nameForAll by rememberSaveable { mutableStateOf(isUpiId) }
 
     val amount = typedAmount ?: amountInput(expense.amountPaise)
     val name = typedName ?: expense.name ?: expense.merchant.orEmpty()
@@ -133,7 +134,8 @@ private fun PaymentSheet(
         CategoryChips(category, categories, onSelect = { chosenCategory = it }, onCreate = onCreateCategory)
 
         if (expense.merchant != null) {
-            SwitchRow("Use this category for every payment to ${expense.name ?: expense.merchant}", categoryForAll) { categoryForAll = it }
+            val shop = expense.name.takeIf { isUpiId } ?: expense.merchant
+            SwitchRow("Use this category for every payment to $shop", categoryForAll) { categoryForAll = it }
         }
 
         Card(Modifier.fillMaxWidth()) {
