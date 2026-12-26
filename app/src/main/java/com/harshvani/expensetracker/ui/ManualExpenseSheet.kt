@@ -27,11 +27,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.harshvani.expensetracker.data.Category
 import com.harshvani.expensetracker.data.Expense
-import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -41,14 +39,14 @@ import java.time.ZoneOffset
 @Composable
 fun ManualExpenseSheet(
     expense: Expense?,
+    categories: List<Category>,
     suggestCategory: suspend (String) -> Category,
+    onCreateCategory: (Category) -> Unit,
     onDismiss: () -> Unit,
     onSave: (Expense) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
-    var amount by rememberSaveable {
-        mutableStateOf(expense?.let { BigDecimal.valueOf(it.amountPaise, 2).stripTrailingZeros().toPlainString() }.orEmpty())
-    }
+    var amount by rememberSaveable { mutableStateOf(expense?.let { amountInput(it.amountPaise) }.orEmpty()) }
     var name by rememberSaveable { mutableStateOf(expense?.merchant.orEmpty()) }
     var date by rememberSaveable { mutableStateOf(expense?.time?.toLocalDate() ?: LocalDate.now()) }
     var chosenCategory by rememberSaveable { mutableStateOf(expense?.category) }
@@ -79,16 +77,7 @@ fun ManualExpenseSheet(
 
     Sheet(onDismiss, onSave = { amountPaise?.let { onSave(result(it)) } }, canSave = amountPaise != null, onDelete = onDelete) {
         Text(if (expense == null) "Add expense" else "Edit expense", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(
-            value = amount,
-            onValueChange = { amount = it },
-            modifier = Modifier.fillMaxWidth().focusRequester(amountField),
-            label = { Text("Amount") },
-            prefix = { Text("₹") },
-            isError = amount.isNotEmpty() && amountPaise == null,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-        )
+        AmountField(amount, { amount = it }, Modifier.focusRequester(amountField))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -101,7 +90,7 @@ fun ManualExpenseSheet(
             Text("Date", Modifier.weight(1f))
             Text(date.label(), color = MaterialTheme.colorScheme.primary)
         }
-        CategoryChips(category, Category.entries.filter { it.isSpending }) { chosenCategory = it }
+        CategoryChips(category, categories.filter { it.isSpending }, onSelect = { chosenCategory = it }, onCreate = onCreateCategory)
     }
 
     if (pickingDate) PastDatePicker(date, onPick = { date = it }, onDismiss = { pickingDate = false })

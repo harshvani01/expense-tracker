@@ -8,6 +8,7 @@ import com.harshvani.expensetracker.payments.Payment
 import com.harshvani.expensetracker.payments.PaymentReport
 import com.harshvani.expensetracker.sms.PaymentSms
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.minutes
 
@@ -19,6 +20,9 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     private val dao = database.dao()
 
     val hasExpenses: Flow<Boolean> = dao.hasExpenses()
+
+    /** The app's own categories and those that the user made. */
+    val categories: Flow<List<Category>> = dao.ownCategories().map(Category::allWith)
 
     fun observe(from: Long, to: Long): Flow<List<Expense>> = dao.observe(from, to)
 
@@ -59,17 +63,21 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         added
     }
 
-    suspend fun setCategory(expense: Expense, category: Category, forWholeMerchant: Boolean) {
+    suspend fun save(expense: Expense) = dao.save(expense)
+
+    /**
+     * Saves the amount, name and category of a payment. [forWholeMerchant] uses the name and category for all
+     * payments to the same shop, including future ones.
+     */
+    suspend fun change(expense: Expense, forWholeMerchant: Boolean) {
         database.withTransaction {
-            dao.setCategory(expense.id, category)
+            dao.change(expense.id, expense.amountPaise, expense.reportedPaise, expense.name, expense.category)
             if (forWholeMerchant && expense.merchant != null) {
-                dao.saveRule(MerchantRule(expense.merchant, category))
-                dao.setCategoryForAll(expense.merchant, category)
+                dao.saveRule(MerchantRule(expense.merchant, expense.category, expense.name))
+                dao.changeAll(expense.merchant, expense.name, expense.category)
             }
         }
     }
-
-    suspend fun save(expense: Expense) = dao.save(expense)
 
     suspend fun delete(expense: Expense) {
         if (expense.isManual) dao.delete(expense) else dao.save(expense.copy(message = "", isDeleted = true))
@@ -81,8 +89,29 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
             ?.takeIf { it.isSpending }
             ?: Category.MISC
 
+    suspend fun addCategory(category: Category) = dao.addCategories(listOf(OwnCategory(category)))
+
+    /** Replaces a category that the user made, also in the expenses that have it. */
+    suspend fun changeCategory(old: Category, new: Category) = database.withTransaction {
+        dao.replaceCategory(old, new)
+        dao.replaceInExpenses(old, new)
+        dao.replaceInRules(old, new)
+    }
+
+    /** Deletes a category that the user made. Its expenses move to Misc. */
+    suspend fun deleteCategory(category: Category) = database.withTransaction {
+        dao.deleteCategory(category)
+        dao.replaceInExpenses(category, Category.MISC)
+        dao.replaceInRules(category, Category.MISC)
+    }
+
     suspend fun export(): Backup = database.withTransaction {
-        Backup(dao.all(), dao.allRules(), dao.allSeen().associate { it.fingerprint to it.count })
+        Backup(
+            expenses = dao.all(),
+            rules = dao.allRules(),
+            seen = dao.allSeen().associate { it.fingerprint to it.count },
+            categories = dao.allOwnCategories().map { it.category },
+        )
     }
 
     /**
@@ -94,6 +123,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
         dao.updateAll(listed.map { (index, expense) -> backup.expenses[index].inPlaceOf(expense) })
         dao.addAll(backup.expenses.filterIndexed { index, _ -> index !in listed })
         dao.addRules(backup.rules)
+        dao.addCategories(backup.categories.map(::OwnCategory))
         val seen = dao.allSeen().associateBy { it.fingerprint }
         dao.saveAllSeen(
             backup.seen.map { (fingerprint, count) ->
@@ -111,12 +141,12 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
      * and each listed expense counts once, so two payments of the same amount stay two.
      */
     private suspend fun findListed(imported: List<Expense>): Map<Int, Expense> {
-        val byAmount = dao.all().groupBy { it.amountPaise }
+        val byAmount = dao.all().groupBy { it.originalPaise }
         val found = mutableMapOf<Int, Expense>()
         val used = mutableSetOf<Long>()
         imported
             .flatMapIndexed { index, expense ->
-                byAmount[expense.amountPaise].orEmpty()
+                byAmount[expense.originalPaise].orEmpty()
                     .mapNotNull { listed -> expense.distanceTo(listed)?.let { Triple(index, listed, it) } }
             }
             .sortedBy { (_, _, distance) -> distance }
@@ -139,8 +169,12 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     private fun Expense.inPlaceOf(listed: Expense): Expense {
         // Both can have the same text, but with different spacing.
         val texts = "$message\n\n${listed.message}".split("\n\n").distinctBy { it.filterNot(Char::isWhitespace) }
+        val withAmount = if (reportedPaise == null) listed else this
         return copy(
             id = listed.id,
+            amountPaise = withAmount.amountPaise,
+            reportedPaise = withAmount.reportedPaise,
+            name = name ?: listed.name,
             merchant = merchant ?: listed.merchant,
             account = account ?: listed.account,
             reference = reference ?: listed.reference,
@@ -152,8 +186,8 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
     /** Returns false if the payment was listed already. */
     private suspend fun add(report: PaymentReport): Boolean {
         val payment = report.payment
-        val chosen = payment.merchant?.let { dao.categoryFor(it) }
-        val category = chosen ?: Categorizer.categorize(payment, report.text)
+        val rule = payment.merchant?.let { dao.ruleFor(it) }
+        val category = rule?.category ?: Categorizer.categorize(payment, report.text)
         val listed = findListed(report)
         if (listed == null) {
             dao.save(
@@ -166,6 +200,7 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
                     reference = payment.reference,
                     message = report.text,
                     reportedBy = setOf(report.reporter),
+                    name = rule?.name,
                 ),
             )
             return true
@@ -185,7 +220,8 @@ class ExpenseRepository(private val database: ExpenseDatabase) {
                     // A name says more than a UPI ID.
                     merchant = listOfNotNull(listed.merchant, payment.merchant)
                         .let { names -> names.find { '@' !in it } ?: names.firstOrNull() },
-                    category = chosen ?: listed.category.takeIf { it != Category.MISC } ?: category,
+                    name = listed.name ?: rule?.name,
+                    category = rule?.category ?: listed.category.takeIf { it != Category.MISC } ?: category,
                     time = minOf(listed.time, report.time),
                     message = if (isUpdate) listed.message else "${listed.message}\n\n${report.text}",
                 )

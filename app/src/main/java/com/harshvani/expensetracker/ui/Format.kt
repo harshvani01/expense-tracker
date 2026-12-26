@@ -32,6 +32,9 @@ fun formatShare(part: Long, whole: Long): String {
     }
 }
 
+/** The amount without currency or separators, the way it's typed. */
+fun amountInput(paise: Long): String = BigDecimal.valueOf(paise, 2).stripTrailingZeros().toPlainString()
+
 fun countExpenses(count: Int): String = if (count == 1) "1 expense" else "$count expenses"
 
 /** Reads a typed amount. Returns null unless it is above zero, with at most two decimals. */

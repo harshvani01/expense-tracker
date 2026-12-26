@@ -15,7 +15,7 @@ class ExpensesStateTest {
     @Test
     fun `cash withdrawals count as spending, transfers don't`() {
         val expenses = listOf(expense(100, Category.FOOD), expense(2_000, Category.CASH), expense(6_120, Category.TRANSFERS))
-        val state = ExpensesState(YearMonth.of(2026, 12), expenses, hasHistory = true)
+        val state = ExpensesState(YearMonth.of(2026, 12), expenses, hasHistory = true, categories = emptyList())
         assertEquals(2_100_00L, state.spentPaise)
         assertEquals(listOf(Category.CASH, Category.FOOD, Category.TRANSFERS), state.byCategory.map { it.category })
     }

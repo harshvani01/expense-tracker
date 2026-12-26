@@ -81,12 +81,17 @@ fun SummaryPage(state: ExpensesState, onPick: (Category) -> Unit, header: @Compo
             }
             if (projection == Projection.PIE) {
                 item {
-                    PieChart(state.byCategory.filter { it.category.isSpending }, onPick, Modifier.padding(vertical = 8.dp))
+                    PieChart(
+                        totals = state.byCategory.filter { it.category.isSpending },
+                        colorOf = { it.color(state.categories) },
+                        onPick = onPick,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
                 }
             }
         }
         items(state.byCategory, key = { it.category }) { total ->
-            CategoryRow(total, state.spentPaise, projection) { onPick(total.category) }
+            CategoryRow(total, state, projection) { onPick(total.category) }
         }
     }
 }
@@ -104,7 +109,7 @@ private fun ProjectionPicker(chosen: Projection, onChoose: (Projection) -> Unit)
 }
 
 @Composable
-private fun CategoryRow(total: CategoryTotal, spentPaise: Long, projection: Projection, onClick: () -> Unit) {
+private fun CategoryRow(total: CategoryTotal, state: ExpensesState, projection: Projection, onClick: () -> Unit) {
     val category = total.category
     val amount = formatRupees(total.amountPaise)
     Row(
@@ -114,7 +119,7 @@ private fun CategoryRow(total: CategoryTotal, spentPaise: Long, projection: Proj
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (projection == Projection.PIE) {
-            val dot = if (category.isSpending) category.color else Color.Transparent
+            val dot = if (category.isSpending) category.color(state.categories) else Color.Transparent
             Box(Modifier.padding(end = 12.dp).size(12.dp).background(dot, CircleShape))
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -122,7 +127,7 @@ private fun CategoryRow(total: CategoryTotal, spentPaise: Long, projection: Proj
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${category.emoji}  ${category.label}")
                 Text(
-                    if (category.isSpending) "$amount (${formatShare(total.amountPaise, spentPaise)})" else amount,
+                    if (category.isSpending) "$amount (${formatShare(total.amountPaise, state.spentPaise)})" else amount,
                     Modifier.weight(1f),
                     textAlign = TextAlign.End,
                 )
@@ -134,7 +139,7 @@ private fun CategoryRow(total: CategoryTotal, spentPaise: Long, projection: Proj
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (projection == Projection.BARS) {
-                val share = total.amountPaise.toFloat() / spentPaise
+                val share = total.amountPaise.toFloat() / state.spentPaise
                 LinearProgressIndicator({ share }, Modifier.fillMaxWidth().clearAndSetSemantics {}, drawStopIndicator = {})
             }
         }

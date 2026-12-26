@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +24,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-/** The two pages of the app: the expenses and the settings. */
+enum class Screen { EXPENSES, SETTINGS, CATEGORIES }
+
 @Composable
 fun App(viewModel: ExpensesViewModel = viewModel()) {
     val activity = checkNotNull(LocalActivity.current)
@@ -43,9 +45,14 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
     LaunchedEffect(message) {
         if (message == null) return@LaunchedEffect
         // Most files are done before there is any need to say so.
-        if (!message.isResult) delay(500)
-        snackbar.showSnackbar(message.text, duration = if (message.isResult) SnackbarDuration.Long else SnackbarDuration.Indefinite)
+        if (!message.isOver) delay(500)
+        val result = snackbar.showSnackbar(
+            message = message.text,
+            actionLabel = if (message.undo != null) "Undo" else null,
+            duration = if (message.isOver) SnackbarDuration.Long else SnackbarDuration.Indefinite,
+        )
         viewModel.message = null
+        if (result == SnackbarResult.ActionPerformed) message.undo?.invoke()
     }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -57,29 +64,42 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
     // All kinds of files, because older phones and some apps don't know the type of an exported one.
     val import = { importer.launch(arrayOf("*/*")) }
 
-    var inSettings by rememberSaveable { mutableStateOf(false) }
-    // Remembers things like the scroll position of the page that isn't showing.
+    // The page that is showing and those it was opened from.
+    var open by rememberSaveable { mutableStateOf(listOf(Screen.EXPENSES)) }
+    val goTo = { screen: Screen -> open = open + screen }
+    val goBack = { open = open.dropLast(1) }
+    // Remembers things like the scroll position of the pages that aren't showing.
     val pages = rememberSaveableStateHolder()
     AnimatedContent(
-        targetState = inSettings,
+        targetState = open,
         transitionSpec = {
-            // The settings slide in over the expenses, and out again.
-            val enter = slideInHorizontally { if (targetState) it else -it / 4 }
-            val exit = slideOutHorizontally { if (targetState) -it / 4 else it }
-            (enter togetherWith exit).apply { targetContentZIndex = if (targetState) 1f else 0f }
+            // A page slides in over the one it was opened from, and out again.
+            val isOpening = targetState.size > initialState.size
+            val enter = slideInHorizontally { if (isOpening) it else -it / 4 }
+            val exit = slideOutHorizontally { if (isOpening) -it / 4 else it }
+            (enter togetherWith exit).apply { targetContentZIndex = targetState.size.toFloat() }
         },
-    ) { settings ->
-        pages.SaveableStateProvider(settings) {
-            if (settings) {
-                SettingsScreen(
+    ) { shown ->
+        val screen = shown.last()
+        pages.SaveableStateProvider(screen) {
+            when (screen) {
+                Screen.EXPENSES -> ExpensesScreen(
+                    viewModel = viewModel,
+                    snackbar = snackbar,
+                    sms = sms,
+                    notifications = notifications,
+                    onImport = import,
+                    onOpenSettings = { goTo(Screen.SETTINGS) },
+                )
+                Screen.SETTINGS -> SettingsScreen(
                     sources = listOf(sms, notifications),
                     snackbar = snackbar,
                     onExport = export.takeIf { state?.hasHistory == true },
                     onImport = import,
-                    onBack = { inSettings = false },
+                    onOpen = goTo,
+                    onBack = goBack,
                 )
-            } else {
-                ExpensesScreen(viewModel, snackbar, sms, notifications, onImport = import, onOpenSettings = { inSettings = true })
+                Screen.CATEGORIES -> CategoriesPage(viewModel, state?.categories.orEmpty(), snackbar, goBack)
             }
         }
     }

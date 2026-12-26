@@ -11,6 +11,8 @@ class Backup(
     val rules: List<MerchantRule>,
     /** How often each message was seen, by fingerprint. Without this, the inbox would bring back deleted payments. */
     val seen: Map<String, Int>,
+    /** The categories that the user made. */
+    val categories: List<Category>,
 ) {
     fun write(output: OutputStream) {
         JsonWriter(output.bufferedWriter()).use { json ->
@@ -22,8 +24,14 @@ class Backup(
             expenses.forEach { json.write(it) }
             json.endArray()
             json.name("categoryRules").beginObject()
-            rules.forEach { json.name(it.merchant).value(it.category.name) }
+            rules.forEach { json.name(it.merchant).value(it.category.stored) }
             json.endObject()
+            json.name("shopNames").beginObject()
+            rules.forEach { rule -> rule.name?.let { json.name(rule.merchant).value(it) } }
+            json.endObject()
+            json.name("categories").beginArray()
+            categories.forEach { json.value(it.stored) }
+            json.endArray()
             json.name("seenMessages").beginObject()
             seen.forEach { (fingerprint, count) -> json.name(fingerprint).value(count) }
             json.endObject()
@@ -34,8 +42,10 @@ class Backup(
     private fun JsonWriter.write(expense: Expense) {
         beginObject()
         name("amountPaise").value(expense.amountPaise)
+        expense.reportedPaise?.let { name("reportedPaise").value(it) }
         expense.merchant?.let { name("merchant").value(it) }
-        name("category").value(expense.category.name)
+        expense.name?.let { name("name").value(it) }
+        name("category").value(expense.category.stored)
         name("time").value(expense.time)
         expense.account?.let { name("account").value(it) }
         expense.reference?.let { name("reference").value(it) }
@@ -51,7 +61,7 @@ class Backup(
         private const val APP = "expense-tracker"
 
         /** Has to go up with any change that would make an older version of the app misread the file. */
-        private const val VERSION = 1
+        private const val VERSION = 2
 
         /** Throws an exception if the file is damaged, isn't from this app, or is from a newer version of it. */
         fun read(input: InputStream): Backup = JsonReader(input.bufferedReader()).use { json ->
@@ -61,22 +71,28 @@ class Backup(
             require(json.nextName() == "version" && json.nextInt() <= VERSION)
             val expenses = mutableListOf<Expense>()
             val rules = mutableListOf<MerchantRule>()
+            val names = mutableMapOf<String, String>()
             val seen = mutableMapOf<String, Int>()
+            val categories = mutableListOf<Category>()
             while (json.hasNext()) {
                 when (json.nextName()) {
                     "expenses" -> json.readArray { expenses += json.readExpense() }
-                    "categoryRules" -> json.readObject { rules += MerchantRule(it, Category.valueOf(json.nextString())) }
+                    "categoryRules" -> json.readObject { rules += MerchantRule(it, Category.fromStored(json.nextString())) }
+                    "shopNames" -> json.readObject { names[it] = json.nextString() }
                     "seenMessages" -> json.readObject { seen[it] = json.nextInt() }
+                    "categories" -> json.readArray { categories += Category.fromStored(json.nextString()) }
                     else -> json.skipValue()
                 }
             }
             json.endObject()
-            Backup(expenses, rules, seen)
+            Backup(expenses, rules.map { it.copy(name = names[it.merchant]) }, seen, categories)
         }
 
         private fun JsonReader.readExpense(): Expense {
             var amountPaise: Long? = null
+            var reportedPaise: Long? = null
             var merchant: String? = null
+            var ownName: String? = null
             var category: Category? = null
             var time: Long? = null
             var account: String? = null
@@ -87,8 +103,10 @@ class Backup(
             readObject { name ->
                 when (name) {
                     "amountPaise" -> amountPaise = nextLong()
+                    "reportedPaise" -> reportedPaise = nextLong()
                     "merchant" -> merchant = nextString()
-                    "category" -> category = Category.valueOf(nextString())
+                    "name" -> ownName = nextString()
+                    "category" -> category = Category.fromStored(nextString())
                     "time" -> time = nextLong()
                     "account" -> account = nextString()
                     "reference" -> reference = nextString()
@@ -108,6 +126,8 @@ class Backup(
                 message = message,
                 reportedBy = reportedBy,
                 isDeleted = isDeleted,
+                name = ownName,
+                reportedPaise = reportedPaise,
             )
         }
 

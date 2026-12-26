@@ -28,8 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
 
-/** Something to tell the user: how an export or import went, or that it's still running. */
-class Message(val text: String, val isResult: Boolean)
+/** Something to tell the user. [isOver] is false while the app is still working on it. */
+class Message(val text: String, val isOver: Boolean = true, val undo: (() -> Unit)? = null)
 
 class CategoryTotal(val category: Category, val amountPaise: Long)
 
@@ -38,6 +38,8 @@ class ExpensesState(
     val expenses: List<Expense>,
     /** Whether any month has expenses. */
     val hasHistory: Boolean,
+    /** Everything the user can choose from. */
+    val categories: List<Category>,
 ) {
     val spentPaise: Long = expenses.filter { it.category.isSpending }.sumOf { it.amountPaise }
 
@@ -55,7 +57,11 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     /** Null until the first read from the database completes. */
     val state: StateFlow<ExpensesState?> = month
         .flatMapLatest { month -> expensesIn(month).map { month to it } }
-        .combine(repository.hasExpenses) { (month, expenses), hasHistory -> ExpensesState(month, expenses, hasHistory) }
+        .let { shown ->
+            combine(shown, repository.hasExpenses, repository.categories) { (month, expenses), hasHistory, categories ->
+                ExpensesState(month, expenses, hasHistory, categories)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var isScanning by mutableStateOf(false)
@@ -93,8 +99,21 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setCategory(expense: Expense, category: Category, forWholeMerchant: Boolean) {
-        viewModelScope.launch { repository.setCategory(expense, category, forWholeMerchant) }
+    /** Saves a payment that the user changed. [forWholeMerchant] does the same to all payments to that shop. */
+    fun change(expense: Expense, forWholeMerchant: Boolean) {
+        viewModelScope.launch { repository.change(expense, forWholeMerchant) }
+    }
+
+    fun addCategory(category: Category) {
+        viewModelScope.launch { repository.addCategory(category) }
+    }
+
+    fun changeCategory(old: Category, new: Category) {
+        viewModelScope.launch { repository.changeCategory(old, new) }
+    }
+
+    fun deleteCategory(category: Category) {
+        viewModelScope.launch { repository.deleteCategory(category) }
     }
 
     /** Saves an expense and shows the month it belongs to. */
@@ -106,7 +125,10 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(expense: Expense) {
-        viewModelScope.launch { repository.delete(expense) }
+        viewModelScope.launch {
+            repository.delete(expense)
+            message = Message("Expense deleted") { save(expense) }
+        }
     }
 
     suspend fun suggestCategory(name: String): Category = repository.suggestCategory(name)
@@ -146,7 +168,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
     /** Does something with a file and keeps [message] up to date. */
     private fun tell(running: String, ifFailed: String, action: suspend () -> String) {
         viewModelScope.launch {
-            message = Message(running, isResult = false)
+            message = Message(running, isOver = false)
             val result = try {
                 action()
             } catch (e: CancellationException) {
@@ -155,7 +177,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
                 // Files can come from other apps, such as Google Drive, and those fail in all kinds of ways.
                 ifFailed
             }
-            message = Message(result, isResult = true)
+            message = Message(result)
         }
     }
 

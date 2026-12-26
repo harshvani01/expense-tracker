@@ -107,7 +107,7 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
 }
 
 val Expense.title: String
-    get() = merchant ?: when {
+    get() = name ?: merchant ?: when {
         category == Category.CASH -> "Cash withdrawal"
         isManual -> category.label
         else -> "Payment"

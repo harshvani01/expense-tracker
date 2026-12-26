@@ -24,10 +24,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,34 +83,18 @@ fun ExpensesScreen(
         viewModel.save(expense)
     }
 
-    fun delete(expense: Expense) {
-        viewModel.delete(expense)
-        scope.launch {
-            val result = snackbar.showSnackbar("Expense deleted", "Undo", duration = SnackbarDuration.Long)
-            if (result == SnackbarResult.ActionPerformed) viewModel.save(expense)
-        }
-    }
-
     if (adding) {
-        ManualExpenseSheet(null, viewModel::suggestCategory, onDismiss = { adding = false }, onSave = ::save)
+        ManualExpenseSheet(
+            expense = null,
+            categories = state.categories,
+            suggestCategory = viewModel::suggestCategory,
+            onCreateCategory = viewModel::addCategory,
+            onDismiss = { adding = false },
+            onSave = ::save,
+        )
     }
     state.expenses.find { it.id == openId }?.let { expense ->
-        if (expense.isManual) {
-            ManualExpenseSheet(
-                expense = expense,
-                suggestCategory = viewModel::suggestCategory,
-                onDismiss = { openId = null },
-                onSave = ::save,
-                onDelete = { delete(expense) },
-            )
-        } else {
-            ExpenseSheet(
-                expense = expense,
-                onDismiss = { openId = null },
-                onSave = { category, forWholeMerchant -> viewModel.setCategory(expense, category, forWholeMerchant) },
-                onDelete = { delete(expense) },
-            )
-        }
+        ExpenseDetails(expense, state.categories, viewModel, onDismiss = { openId = null }, onSave = ::save)
     }
 
     if (pickingMonth) {

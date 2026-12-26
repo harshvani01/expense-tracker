@@ -1,6 +1,7 @@
 package com.harshvani.expensetracker.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 data class Expense(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val amountPaise: Long,
+    /** Shop or person paid, as the message calls it, or what the user typed for an expense added by hand. */
     @ColumnInfo(collate = ColumnInfo.NOCASE) val merchant: String?,
     val category: Category,
     val time: Long,
@@ -36,16 +38,30 @@ data class Expense(
     @ColumnInfo(defaultValue = "") val reportedBy: Set<String> = emptySet(),
     /** Deleted payments are only hidden, so that they don't come back when something else reports them too. */
     @ColumnInfo(defaultValue = "0") val isDeleted: Boolean = false,
+    /** What the user calls the [merchant]. */
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String? = null,
+    /** The amount in the messages, if the user changed it, for example to their share of a bill. */
+    val reportedPaise: Long? = null,
 ) {
     val isManual get() = reportedBy.isEmpty()
+
+    /** Other reports of the payment and exported files have this amount, no matter what the user changed it to. */
+    val originalPaise get() = reportedPaise ?: amountPaise
+
+    fun withAmount(paise: Long) = copy(amountPaise = paise, reportedPaise = originalPaise.takeIf { it != paise && !isManual })
 }
 
-/** The user's own choice of category for a shop. */
+/** What the user chose for all payments to a shop. */
 @Entity(tableName = "merchant_rules")
 data class MerchantRule(
     @PrimaryKey @ColumnInfo(collate = ColumnInfo.NOCASE) val merchant: String,
     val category: Category,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String? = null,
 )
+
+/** A category that the user made. */
+@Entity(tableName = "categories")
+data class OwnCategory(@PrimaryKey val category: Category)
 
 /**
  * How often a message was seen on arrival and in the inbox.
@@ -89,14 +105,17 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE reference = :reference LIMIT 1")
     suspend fun findByReference(reference: String): Expense?
 
-    @Query("SELECT * FROM expenses WHERE amountPaise = :amountPaise AND time BETWEEN :from AND :to")
-    suspend fun findByAmount(amountPaise: Long, from: Long, to: Long): List<Expense>
+    @Query("SELECT * FROM expenses WHERE ifnull(reportedPaise, amountPaise) = :paise AND time BETWEEN :from AND :to")
+    suspend fun findByAmount(paise: Long, from: Long, to: Long): List<Expense>
 
-    @Query("SELECT category FROM merchant_rules WHERE merchant = :merchant")
-    suspend fun categoryFor(merchant: String): Category?
+    @Query("SELECT * FROM merchant_rules WHERE merchant = :merchant")
+    suspend fun ruleFor(merchant: String): MerchantRule?
 
-    @Query("SELECT category FROM expenses WHERE merchant = :merchant AND NOT isDeleted ORDER BY time DESC LIMIT 1")
-    suspend fun lastCategoryFor(merchant: String): Category?
+    @Query("SELECT category FROM merchant_rules WHERE merchant = :name OR name = :name LIMIT 1")
+    suspend fun categoryFor(name: String): Category?
+
+    @Query("SELECT category FROM expenses WHERE (merchant = :name OR name = :name) AND NOT isDeleted ORDER BY time DESC LIMIT 1")
+    suspend fun lastCategoryFor(name: String): Category?
 
     @Query("SELECT * FROM merchant_rules")
     suspend fun allRules(): List<MerchantRule>
@@ -108,11 +127,32 @@ interface ExpenseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addRules(rules: List<MerchantRule>)
 
-    @Query("UPDATE expenses SET category = :category WHERE id = :id")
-    suspend fun setCategory(id: Long, category: Category)
+    @Query("UPDATE expenses SET amountPaise = :amountPaise, reportedPaise = :reportedPaise, name = :name, category = :category WHERE id = :id")
+    suspend fun change(id: Long, amountPaise: Long, reportedPaise: Long?, name: String?, category: Category)
 
-    @Query("UPDATE expenses SET category = :category WHERE merchant = :merchant")
-    suspend fun setCategoryForAll(merchant: String, category: Category)
+    @Query("UPDATE expenses SET name = :name, category = :category WHERE merchant = :merchant")
+    suspend fun changeAll(merchant: String, name: String?, category: Category)
+
+    @Query("SELECT category FROM categories ORDER BY rowid")
+    fun ownCategories(): Flow<List<Category>>
+
+    @Query("SELECT * FROM categories ORDER BY rowid")
+    suspend fun allOwnCategories(): List<OwnCategory>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addCategories(categories: List<OwnCategory>)
+
+    @Query("UPDATE OR REPLACE categories SET category = :new WHERE category = :old")
+    suspend fun replaceCategory(old: Category, new: Category)
+
+    @Query("DELETE FROM categories WHERE category = :category")
+    suspend fun deleteCategory(category: Category)
+
+    @Query("UPDATE expenses SET category = :new WHERE category = :old")
+    suspend fun replaceInExpenses(old: Category, new: Category)
+
+    @Query("UPDATE merchant_rules SET category = :new WHERE category = :old")
+    suspend fun replaceInRules(old: Category, new: Category)
 
     @Query("SELECT * FROM seen_sms WHERE fingerprint = :fingerprint")
     suspend fun seen(fingerprint: String): SeenMessage?
@@ -127,16 +167,26 @@ interface ExpenseDao {
     suspend fun saveAllSeen(seen: List<SeenMessage>)
 }
 
-class SetConverter {
+class Converters {
     @TypeConverter
     fun toText(set: Set<String>): String = set.joinToString(",")
 
     @TypeConverter
     fun toSet(text: String): Set<String> = text.split(',').filter(String::isNotEmpty).toSet()
+
+    @TypeConverter
+    fun toText(category: Category): String = category.stored
+
+    @TypeConverter
+    fun toCategory(text: String): Category = Category.fromStored(text)
 }
 
-@Database(entities = [Expense::class, MerchantRule::class, SeenMessage::class], version = 2)
-@TypeConverters(SetConverter::class)
+@Database(
+    entities = [Expense::class, MerchantRule::class, SeenMessage::class, OwnCategory::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
+)
+@TypeConverters(Converters::class)
 abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun dao(): ExpenseDao
 
