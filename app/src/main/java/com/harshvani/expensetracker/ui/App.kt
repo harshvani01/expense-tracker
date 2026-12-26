@@ -23,9 +23,16 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import java.io.Serializable
 import java.time.LocalDate
 
 enum class Screen { EXPENSES, SEARCH, SETTINGS, APPS, CATEGORIES, BUDGETS, PRIVACY_POLICY, LICENCES }
+
+/**
+ * A page that is open. The [id] tells it apart from the last time the same one was open, so that it starts afresh.
+ * Unlike the hash code of [screen], it's still the same after Android restarts the app, which saved state depends on.
+ */
+private data class OpenPage(val screen: Screen, val id: Long = System.nanoTime()) : Serializable
 
 @Composable
 fun App(viewModel: ExpensesViewModel = viewModel()) {
@@ -74,12 +81,12 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
     val import = { importer.launch(arrayOf("*/*")) }
 
     // The page that is showing and those it was opened from.
-    var open by rememberSaveable { mutableStateOf(listOf(Screen.EXPENSES)) }
+    var open by rememberSaveable { mutableStateOf(listOf(OpenPage(Screen.EXPENSES))) }
     // Remembers things like the scroll position of the pages that something else was opened from.
     val pages = rememberSaveableStateHolder()
-    val goTo = { screen: Screen -> open = open + screen }
+    val goTo = { screen: Screen -> open = open + OpenPage(screen) }
     val goBack = {
-        pages.removeState(open.last())
+        pages.removeState(open.last().id)
         open = open.dropLast(1)
     }
     LifecycleStartEffect(viewModel) {
@@ -99,10 +106,11 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
             val exit = slideOutHorizontally { if (isOpening) -it / 4 else it }
             (enter togetherWith exit).apply { targetContentZIndex = targetState.size.toFloat() }
         },
+        contentKey = { it.last().id },
     ) { shown ->
-        val screen = shown.last()
-        pages.SaveableStateProvider(screen) {
-            when (screen) {
+        val page = shown.last()
+        pages.SaveableStateProvider(page.id) {
+            when (page.screen) {
                 Screen.EXPENSES -> ExpensesScreen(
                     viewModel = viewModel,
                     snackbar = snackbar,
