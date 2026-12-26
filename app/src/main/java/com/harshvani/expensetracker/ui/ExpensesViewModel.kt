@@ -46,6 +46,7 @@ class CategoryTotal(val category: Category, val amountPaise: Long)
 
 class ExpensesState(
     val month: YearMonth,
+    val today: LocalDate,
     val expenses: List<Expense>,
     /** Whether any month has expenses. */
     val hasHistory: Boolean,
@@ -67,12 +68,12 @@ class ExpensesState(
 class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository = (app as ExpenseApp).repository
+    private val today = MutableStateFlow(LocalDate.now())
     private val month = MutableStateFlow(YearMonth.now())
 
     /** Null until the first read from the database completes. */
-    val state: StateFlow<ExpensesState?> = month
-        .flatMapLatest { month ->
-            val today = LocalDate.now()
+    val state: StateFlow<ExpensesState?> = combine(month, today, ::Pair)
+        .flatMapLatest { (month, today) ->
             val year = Trend.twelveMonths(month, today)
             combine(
                 expensesIn(month),
@@ -82,7 +83,7 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
                 // Starts a month earlier, which the first of the twelve is compared to.
                 repository.observeSpending(year.first().minusMonths(1).startMillis(), year.last().plusMonths(1).startMillis()),
             ) { expenses, hasHistory, categories, budgets, spending ->
-                ExpensesState(month, expenses, hasHistory, categories, budgets, Trend(month, spending, today))
+                ExpensesState(month, today, expenses, hasHistory, categories, budgets, Trend(month, spending, today))
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -114,10 +115,15 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
         leftAt = SystemClock.elapsedRealtime()
     }
 
-    /** Locks the app again, unless the user was only away for a moment, for example to choose a file. */
     fun onReturn() {
+        // Someone who was only away for a moment, for example to choose a file, doesn't have to unlock the app again.
         val away = SystemClock.elapsedRealtime() - leftAt
         if (leftAt > 0 && away > 1.minutes.inWholeMilliseconds && AppLock.isOn(getApplication())) isLocked = true
+
+        // The app can stay in memory for weeks. Someone who was looking at the current month wants to see the new one.
+        val now = LocalDate.now()
+        if (month.value == YearMonth.from(today.value)) month.value = YearMonth.from(now)
+        today.value = now
     }
 
     private fun expensesIn(month: YearMonth) = repository.observe(month.startMillis(), month.plusMonths(1).startMillis())

@@ -127,10 +127,10 @@ private fun Activity.openNotificationSettings() =
 
 /** How much of a budget is used, as a bar and in words. */
 @Composable
-fun BudgetRow(budget: BudgetUse, month: YearMonth, modifier: Modifier = Modifier) {
+fun BudgetRow(budget: BudgetUse, month: YearMonth, today: LocalDate) {
     val isOver = budget.leftPaise < 0
     val alarm = MaterialTheme.colorScheme.error
-    Column(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // The amount moves to its own line if the text is too large for one.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${budget.category.emoji}  ${budget.category.label}")
@@ -143,7 +143,7 @@ fun BudgetRow(budget: BudgetUse, month: YearMonth, modifier: Modifier = Modifier
             drawStopIndicator = {},
         )
         Text(
-            budget.whatIsLeft(month, LocalDate.now()),
+            budget.whatIsLeft(month, today),
             style = MaterialTheme.typography.bodySmall,
             color = if (isOver) alarm else MaterialTheme.colorScheme.onSurfaceVariant,
         )

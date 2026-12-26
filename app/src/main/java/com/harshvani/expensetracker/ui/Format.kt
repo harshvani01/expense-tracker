@@ -21,10 +21,10 @@ private val AMOUNT = Regex("""\d{1,9}(\.\d{0,2})?""")
 fun formatRupees(paise: Long): String =
     (if (paise % 100 == 0L) WHOLE_RUPEES else WITH_PAISE).format(BigDecimal.valueOf(paise, 2))
 
-/** A difference between two amounts, with its sign. */
+/** A difference between two amounts. The character after the sign keeps it on the same line as the amount. */
 fun formatChange(paise: Long): String = when {
-    paise > 0 -> "+${formatRupees(paise)}"
-    paise < 0 -> "−${formatRupees(-paise)}"
+    paise > 0 -> "+\u2060${formatRupees(paise)}"
+    paise < 0 -> "−\u2060${formatRupees(-paise)}"
     else -> "same"
 }
 

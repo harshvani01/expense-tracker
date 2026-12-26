@@ -122,7 +122,7 @@ fun SummaryPage(
                 if (state.budgets.isEmpty()) {
                     item { Text("Choose the most you want to spend in a month, in total or on a category. The app can tell you when you get close.", Modifier.padding(8.dp)) }
                 }
-                items(state.budgets, key = { it.category }) { BudgetRow(it, state.month) }
+                items(state.budgets, key = { it.category }) { BudgetRow(it, state.month, state.today) }
                 item {
                     FilledTonalButton(onOpenBudgets, Modifier.padding(8.dp)) { Text(if (state.budgets.isEmpty()) "Set a budget" else "Change budgets") }
                 }

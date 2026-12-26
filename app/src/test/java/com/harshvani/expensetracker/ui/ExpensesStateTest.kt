@@ -21,7 +21,7 @@ class ExpensesStateTest {
     )
 
     private fun state(expenses: List<Expense>, budgets: List<Budget> = emptyList()) =
-        ExpensesState(december, expenses, hasHistory = true, categories = emptyList(), budgets, Trend(december, emptyList(), christmas))
+        ExpensesState(december, christmas, expenses, hasHistory = true, categories = emptyList(), budgets, Trend(december, emptyList(), christmas))
 
     private fun spent(rupees: Long, category: Category, month: YearMonth, day: Int) =
         Spending(month.startMillis() + (day - 1) * 86_400_000L + 43_200_000, rupees * 100, category)
