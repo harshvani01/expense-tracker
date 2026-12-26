@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT, isDark),
             navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM, isDark),
         )
+        AppLock.hideInRecents(this)
         setContent {
             ExpenseTrackerTheme { App() }
         }

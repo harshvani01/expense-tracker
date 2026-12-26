@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
@@ -72,6 +73,14 @@ fun App(viewModel: ExpensesViewModel = viewModel()) {
     val goBack = {
         pages.removeState(open.last())
         open = open.dropLast(1)
+    }
+    LifecycleStartEffect(viewModel) {
+        viewModel.onReturn()
+        onStopOrDispose { viewModel.onLeave() }
+    }
+    if (viewModel.isLocked) {
+        LockScreen(onUnlock = { viewModel.isLocked = false })
+        return
     }
     AnimatedContent(
         targetState = open,

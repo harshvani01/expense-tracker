@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.harshvani.expensetracker.AppLock
 
 /** [onExport] is null if there is nothing to export. */
 @Composable
@@ -53,6 +55,8 @@ fun SettingsScreen(
         SectionTitle("Your data")
         Row("Export", "Save your expenses to a file before you change phones or uninstall the app", onExport)
         Row("Import", "Bring back the expenses from an exported file", onImport)
+        SectionTitle("Privacy")
+        LockSwitch()
         SectionTitle("Theme")
         Column(Modifier.selectableGroup()) {
             ThemeChoice.entries.forEach { choice ->
@@ -68,6 +72,33 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LockSwitch() {
+    val activity = checkNotNull(LocalActivity.current)
+    var isAvailable by remember { mutableStateOf(AppLock.isAvailable(activity)) }
+    var isOn by remember { mutableStateOf(AppLock.isOn(activity)) }
+    // The user may have come back from setting up a screen lock.
+    LifecycleResumeEffect(Unit) {
+        isAvailable = AppLock.isAvailable(activity)
+        isOn = AppLock.isOn(activity)
+        onPauseOrDispose {}
+    }
+    ListItem(
+        Modifier.toggleable(isOn, enabled = isAvailable, role = Role.Switch) {
+            AppLock.turn(it, activity)
+            isOn = it
+        },
+        enabled = isAvailable,
+        trailingContent = { Switch(isOn, onCheckedChange = null, enabled = isAvailable) },
+        supportingContent = {
+            Text(if (isAvailable) "Open it with the fingerprint, face or PIN of your phone" else "Set up a screen lock on your phone first")
+        },
+        colors = rowColors,
+    ) {
+        Text("Lock the app")
     }
 }
 

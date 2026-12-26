@@ -2,12 +2,14 @@ package com.harshvani.expensetracker.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.harshvani.expensetracker.AppLock
 import com.harshvani.expensetracker.ExpenseApp
 import com.harshvani.expensetracker.data.Backup
 import com.harshvani.expensetracker.data.Budget
@@ -32,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.time.Duration.Companion.minutes
 
 /** Something to tell the user. [isOver] is false while the app is still working on it. */
 class Message(val text: String, val isOver: Boolean = true, val undo: (() -> Unit)? = null)
@@ -100,6 +103,19 @@ class ExpensesViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null once the user has been told. */
     var message by mutableStateOf<Message?>(null)
+
+    var isLocked by mutableStateOf(AppLock.isOn(app))
+    private var leftAt = 0L
+
+    fun onLeave() {
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Locks the app again, unless the user was only away for a moment, for example to choose a file. */
+    fun onReturn() {
+        val away = SystemClock.elapsedRealtime() - leftAt
+        if (leftAt > 0 && away > 1.minutes.inWholeMilliseconds && AppLock.isOn(getApplication())) isLocked = true
+    }
 
     private fun expensesIn(month: YearMonth) = repository.observe(month.startMillis(), month.plusMonths(1).startMillis())
 
